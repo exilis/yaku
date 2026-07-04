@@ -72,6 +72,26 @@ describe("mcp translate tool handler", () => {
     expect(await tm.lookupExact("Hi", "en", "ja")).toBeNull();
   });
 
+  it("tm_invalidate with no filter is rejected unless all: true is passed", async () => {
+    const tm = new SqliteTranslationMemory(":memory:");
+    await tm.upsert({
+      sourceText: "Hi",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "やあ",
+      sourceHash: "h",
+    });
+    const handler = makeInvalidateHandler({
+      provider: new MockProvider({}),
+      tm,
+    });
+    await expect(handler({})).rejects.toThrow(/ALL entries/);
+    expect(await tm.lookupExact("Hi", "en", "ja")).not.toBeNull(); // untouched
+    const out = await handler({ all: true });
+    expect(out.content[0]!.text).toBe("ok");
+    expect(await tm.lookupExact("Hi", "en", "ja")).toBeNull();
+  });
+
   it("tm_lookup handler returns a stored entry", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
     await tm.upsert({

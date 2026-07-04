@@ -25,10 +25,9 @@ function getByPath(obj, dotted) {
   return cur;
 }
 
-// Discover completed (id, lang) pairs from output filenames.
-const files = readdirSync(OUT_DIR).filter(
-  (f) => /^\d+\..+\.json$/.test(f) && f !== "report.json",
-);
+// Discover completed (id, lang) pairs from output filenames. The pattern
+// (digits, dot, lang, .json) can't match report.json.
+const files = readdirSync(OUT_DIR).filter((f) => /^\d+\..+\.json$/.test(f));
 const byRecord = new Map();
 for (const f of files) {
   const m = f.match(/^(\d+)\.(.+)\.json$/);

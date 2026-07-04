@@ -1,9 +1,4 @@
-import type {
-  Gate,
-  GateViolation,
-  AssembledGroup,
-  DraftResult,
-} from "./types.js";
+import type { Gate, GateViolation, AssembledGroup, DraftResult } from "./types.js";
 import { placeholderGate } from "./placeholders.js";
 import { markupGate } from "./markup.js";
 import { glossaryGate } from "./glossary-gate.js";
@@ -21,16 +16,8 @@ export const GATES: Gate[] = [
   expansionGate,
 ];
 
-export function runGates(
-  group: AssembledGroup,
-  draft: DraftResult,
-): GateViolation[] {
+export function runGates(group: AssembledGroup, draft: DraftResult): GateViolation[] {
   return GATES.flatMap((gate) => gate.check(group, draft));
 }
 
-export type {
-  Gate,
-  GateViolation,
-  AssembledGroup,
-  DraftResult,
-} from "./types.js";
+export type { Gate, GateViolation, AssembledGroup, DraftResult } from "./types.js";

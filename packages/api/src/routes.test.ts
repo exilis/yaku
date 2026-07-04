@@ -29,16 +29,9 @@ describe("api routes", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        sourceLang: "en",
-        targetLangs: ["ja"],
+        sourceLang: "en", targetLangs: ["ja"],
         document: { segments: [{ id: "t", text: "Hello there now" }] },
-        config: {
-          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
-          models: {
-            translator: { provider: "mock", model: "m" },
-            reviewer: { provider: "mock", model: "m" },
-          },
-        },
+        config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } },
       }),
     });
     expect(res.status).toBe(200);
@@ -49,56 +42,33 @@ describe("api routes", () => {
   it("POST /translate returns 400 on invalid body", async () => {
     const app = createApp(deps());
     const res = await app.request("/translate", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        sourceLang: "en",
-        targetLangs: [],
-        document: { segments: [] },
-      }),
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sourceLang: "en", targetLangs: [], document: { segments: [] } }),
     });
     expect(res.status).toBe(400);
   });
 
   describe("with YAKU_PROFILE_BASE profile applied", () => {
     let dir: string;
-    afterEach(() => {
-      if (dir) rmSync(dir, { recursive: true, force: true });
-    });
+    afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
 
     function makeProfile(config: Record<string, unknown>): Profile {
       return {
-        name: "p",
-        version: 1,
-        createdAt: "2026-06-27T00:00:00.000Z",
-        parentVersion: null,
+        name: "p", version: 1, createdAt: "2026-06-27T00:00:00.000Z", parentVersion: null,
         config,
-        provenance: {
-          runId: "r",
-          goldSet: "g",
-          sample: 3,
-          langs: ["ja"],
-          judgeModel: "gpt-4o",
-          objective: { floor: 85 },
-        },
+        provenance: { runId: "r", goldSet: "g", sample: 3, langs: ["ja"], judgeModel: "gpt-4o", objective: { floor: 85 } },
         metrics: { quality: 90, estUsd: 0.1, gatePassRate: 1 },
       };
     }
 
     it("applies the active profile so a config-less request succeeds", async () => {
       dir = mkdtempSync(join(tmpdir(), "api-profile-"));
-      writeProfile(
-        dir,
-        makeProfile({
-          maxIterations: 2,
-          reviewer: { enabled: false },
-          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
-          models: {
-            translator: { provider: "mock", model: "m" },
-            reviewer: { provider: "mock", model: "m" },
-          },
-        }),
-      );
+      writeProfile(dir, makeProfile({
+        maxIterations: 2,
+        reviewer: { enabled: false },
+        tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+        models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } },
+      }));
       setActive(dir, "p", 1);
 
       const app = createApp(deps(), { profileBase: dir });
@@ -106,8 +76,7 @@ describe("api routes", () => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          sourceLang: "en",
-          targetLangs: ["ja"],
+          sourceLang: "en", targetLangs: ["ja"],
           document: { segments: [{ id: "t", text: "Hello there now" }] },
         }),
       });

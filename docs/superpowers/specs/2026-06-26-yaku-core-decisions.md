@@ -3,14 +3,14 @@
 **Spec:** `docs/allium/yaku-core.allium`
 **Date:** 2026-06-26
 
-This log records _why_ the core behavioral spec is shaped the way it is. Entity
+This log records *why* the core behavioral spec is shaped the way it is. Entity
 definitions, fields, rules, and invariants live in the allium spec; test
 strategy and implementation steps live in the design spec and plan
 (`2026-06-26-yaku-translation-engine-design.md`, `.../plans/...`).
 
 ## Context
 
-The allium spec was written by _retrofitting_ a behavioral contract onto an
+The allium spec was written by *retrofitting* a behavioral contract onto an
 already-implemented engine (35 tasks, 148 passing tests). It is therefore scoped
 to the engine's load-bearing guarantees rather than driving new development.
 
@@ -47,7 +47,7 @@ to the engine's load-bearing guarantees rather than driving new development.
 
 - **Commit-only-accepted-to-memory.** Best-so-far results (max-iterations,
   budget-hit) are never written to the translation memory, so a degraded
-  translation cannot poison future reuse. Back-translation-ok _is_ committed,
+  translation cannot poison future reuse. Back-translation-ok *is* committed,
   but only after the revised draft is re-gated — an explicit safety fix made
   during review.
 

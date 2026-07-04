@@ -8,13 +8,7 @@ import type { AssembledGroup } from "../gates/types.js";
 import { DEFAULT_TEMPLATES } from "./prompts.js";
 
 function group(text = "Hello world friend"): AssembledGroup {
-  return {
-    groupKey: "g",
-    sourceLang: "en",
-    targetLang: "ja",
-    glossary: [],
-    segments: [{ id: "s1", text }],
-  };
+  return { groupKey: "g", sourceLang: "en", targetLang: "ja", glossary: [], segments: [{ id: "s1", text }] };
 }
 
 const cfg = resolveConfig({
@@ -31,12 +25,7 @@ describe("runGroupLoop", () => {
       reviewer: [{ passed: true, confidence: { s1: 0.95 }, critique: "" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const r = await runGroupLoop(group(), {
-      provider,
-      tm,
-      config: cfg,
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
     expect(r.results[0]!.status).toBe("translated");
     expect(r.results[0]!.translatedText).toBe("こんにちは世界の友よ");
     expect(r.iterations).toBe(1);
@@ -54,32 +43,16 @@ describe("runGroupLoop", () => {
       ],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const r = await runGroupLoop(group(), {
-      provider,
-      tm,
-      config: cfg,
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
     expect(r.iterations).toBe(2);
     expect(r.results[0]!.translatedText).toBe("良い訳です");
   });
 
   it("returns exact TM match without any LLM call", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
-    await tm.upsert({
-      sourceText: "Hello world friend",
-      sourceLang: "en",
-      targetLang: "ja",
-      translatedText: "再利用訳",
-      sourceHash: "h",
-    });
+    await tm.upsert({ sourceText: "Hello world friend", sourceLang: "en", targetLang: "ja", translatedText: "再利用訳", sourceHash: "h" });
     const provider = new MockProvider({}); // no scripted responses → would throw if called
-    const r = await runGroupLoop(group(), {
-      provider,
-      tm,
-      config: cfg,
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
     expect(r.results[0]!.status).toBe("reused");
     expect(r.results[0]!.translatedText).toBe("再利用訳");
     expect(provider.calls).toHaveLength(0);
@@ -88,9 +61,7 @@ describe("runGroupLoop", () => {
   it("stops at maxIterations with best-so-far when reviewer never passes", async () => {
     const provider = new MockProvider({
       translator: [
-        { translations: { s1: "v1" } },
-        { translations: { s1: "v2" } },
-        { translations: { s1: "v3" } },
+        { translations: { s1: "v1" } }, { translations: { s1: "v2" } }, { translations: { s1: "v3" } },
       ],
       reviewer: [
         { passed: false, confidence: { s1: 0.5 }, critique: "x" },
@@ -99,12 +70,7 @@ describe("runGroupLoop", () => {
       ],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const r = await runGroupLoop(group(), {
-      provider,
-      tm,
-      config: resolveConfig({ ...cfg, maxIterations: 3 }),
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group(), { provider, tm, config: resolveConfig({ ...cfg, maxIterations: 3 }), cost: new CostTracker() });
     expect(r.iterations).toBe(3);
     expect(r.stopReason).toBe("max-iterations");
     expect(r.results[0]!.translatedText).toBe("v3");
@@ -116,12 +82,7 @@ describe("runGroupLoop", () => {
       reviewer: [{ passed: true, confidence: { s1: 0.9 }, critique: "" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    await runGroupLoop(group(), {
-      provider,
-      tm,
-      config: cfg,
-      cost: new CostTracker(),
-    });
+    await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
     const stored = await tm.lookupExact("Hello world friend", "en", "ja");
     expect(stored?.translatedText).toBe("確定訳");
   });
@@ -144,52 +105,24 @@ describe("runGroupLoop", () => {
       },
       backTranslation: { enabled: true, driftThreshold: 0.2 },
     });
-    const g = {
-      groupKey: "g",
-      sourceLang: "en",
-      targetLang: "ja",
-      glossary: [],
-      segments: [{ id: "s1", text: "Hello world friend" }],
-    } satisfies AssembledGroup;
-    const r = await runGroupLoop(g, {
-      provider,
-      tm,
-      config: cfg2,
-      cost: new CostTracker(),
-    });
+    const g = { groupKey: "g", sourceLang: "en", targetLang: "ja", glossary: [], segments: [{ id: "s1", text: "Hello world friend" }] } satisfies AssembledGroup;
+    const r = await runGroupLoop(g, { provider, tm, config: cfg2, cost: new CostTracker() });
     expect(r.stopReason).toBe("back-translation-ok");
     expect(r.results[0]!.translatedText).toBe("改訂稿");
   });
 
   it("handles a mix of reused (exact TM) and freshly translated segments, every id once", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
-    await tm.upsert({
-      sourceText: "Reused source here",
-      sourceLang: "en",
-      targetLang: "ja",
-      translatedText: "再利用",
-      sourceHash: "h",
-    });
+    await tm.upsert({ sourceText: "Reused source here", sourceLang: "en", targetLang: "ja", translatedText: "再利用", sourceHash: "h" });
     const provider = new MockProvider({
       translator: [{ translations: { fresh: "新規訳" } }],
       reviewer: [{ passed: true, confidence: { fresh: 0.9 }, critique: "" }],
     });
-    const g = {
-      groupKey: "g",
-      sourceLang: "en",
-      targetLang: "ja",
-      glossary: [],
-      segments: [
-        { id: "old", text: "Reused source here" },
-        { id: "fresh", text: "A fresh new line" },
-      ],
-    } satisfies AssembledGroup;
-    const r = await runGroupLoop(g, {
-      provider,
-      tm,
-      config: cfg,
-      cost: new CostTracker(),
-    });
+    const g = { groupKey: "g", sourceLang: "en", targetLang: "ja", glossary: [], segments: [
+      { id: "old", text: "Reused source here" },
+      { id: "fresh", text: "A fresh new line" },
+    ] } satisfies AssembledGroup;
+    const r = await runGroupLoop(g, { provider, tm, config: cfg, cost: new CostTracker() });
     const byId = Object.fromEntries(r.results.map((x) => [x.id, x]));
     expect(byId.old!.status).toBe("reused");
     expect(byId.old!.translatedText).toBe("再利用");
@@ -204,12 +137,7 @@ describe("runGroupLoop", () => {
       reviewer: [{ passed: false, confidence: {}, critique: "x" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const r = await runGroupLoop(group(), {
-      provider,
-      tm,
-      config: resolveConfig({ ...cfg, maxIterations: 1 }),
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group(), { provider, tm, config: resolveConfig({ ...cfg, maxIterations: 1 }), cost: new CostTracker() });
     expect(r.results[0]!.status).toBe("failed");
     expect(r.results[0]!.error).toBeDefined();
   });
@@ -224,36 +152,20 @@ describe("runGroupLoop", () => {
       models: { translator: { provider: "mock", model: "m" } },
       reviewer: { enabled: false },
     });
-    const r = await runGroupLoop(group("short"), {
-      provider,
-      tm,
-      config: cfgNoReviewer,
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group("short"), { provider, tm, config: cfgNoReviewer, cost: new CostTracker() });
     expect(r.results[0]!.status).toBe("translated");
     expect(provider.calls.filter((c) => c.role === "reviewer")).toHaveLength(0);
   });
 
   it("feeds a fuzzy TM suggestion into the translator prompt", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
-    await tm.upsert({
-      sourceText: "Hello world friends",
-      sourceLang: "en",
-      targetLang: "ja",
-      translatedText: "やあ世界の友",
-      sourceHash: "h",
-    });
+    await tm.upsert({ sourceText: "Hello world friends", sourceLang: "en", targetLang: "ja", translatedText: "やあ世界の友", sourceHash: "h" });
     const provider = new MockProvider({
       translator: [{ translations: { s1: "やあ世界の友よ" } }],
       reviewer: [{ passed: true, confidence: { s1: 0.9 }, critique: "" }],
     });
     // query text "Hello world friend" is fuzzy-near the stored "Hello world friends"
-    const r = await runGroupLoop(group("Hello world friend"), {
-      provider,
-      tm,
-      config: cfg,
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group("Hello world friend"), { provider, tm, config: cfg, cost: new CostTracker() });
     // the translator prompt for the first (and only) call should contain the fuzzy suggestion
     const translatorCall = provider.calls.find((c) => c.role === "translator")!;
     expect(translatorCall.prompt).toContain("やあ世界の友");
@@ -275,18 +187,11 @@ describe("runGroupLoop", () => {
       },
       backTranslation: { enabled: true, driftThreshold: 0.2 },
     });
-    const r = await runGroupLoop(group("Hello world friend"), {
-      provider,
-      tm,
-      config: cfgBt,
-      cost: new CostTracker(),
-    });
+    const r = await runGroupLoop(group("Hello world friend"), { provider, tm, config: cfgBt, cost: new CostTracker() });
     expect(r.stopReason).toBe("back-translation-ok");
     expect(r.results[0]!.translatedText).toBe("こんにちは世界の友よ");
     // only ONE translator call (no extra revise pass)
-    expect(provider.calls.filter((c) => c.role === "translator")).toHaveLength(
-      1,
-    );
+    expect(provider.calls.filter((c) => c.role === "translator")).toHaveLength(1);
   });
 
   it("passes promptTemplates through to the translator prompt", async () => {
@@ -296,24 +201,13 @@ describe("runGroupLoop", () => {
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const cfg = resolveConfig({
-      models: {
-        translator: { provider: "mock", model: "m" },
-        reviewer: { provider: "mock", model: "m" },
-      },
+      models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } },
       promptTemplates: {
         ...DEFAULT_TEMPLATES,
-        translator: {
-          ...DEFAULT_TEMPLATES.translator,
-          instruction: "SENTINEL {targetLang}",
-        },
+        translator: { ...DEFAULT_TEMPLATES.translator, instruction: "SENTINEL {targetLang}" },
       },
     });
-    await runGroupLoop(group(), {
-      provider,
-      tm,
-      config: cfg,
-      cost: new CostTracker(),
-    });
+    await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
     const translatorCall = provider.calls.find((c) => c.role === "translator");
     expect(translatorCall?.prompt).toContain("SENTINEL ja");
   });

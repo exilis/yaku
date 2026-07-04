@@ -1,25 +1,13 @@
 import { describe, it, expect } from "vitest";
-import {
-  buildTranslatorPrompt,
-  buildReviewerPrompt,
-  buildBackTranslationPrompt,
-  DEFAULT_TEMPLATES,
-} from "./prompts.js";
+import { buildTranslatorPrompt, buildReviewerPrompt, buildBackTranslationPrompt, DEFAULT_TEMPLATES } from "./prompts.js";
 import { ReviewSchema } from "./reviewer.js";
 import type { AssembledGroup } from "../gates/types.js";
 
 const group: AssembledGroup = {
-  groupKey: "hero",
-  targetLang: "ja",
-  sourceLang: "en",
-  glossary: [
-    { source: "Acme" },
-    { source: "Sign in", target: "ログイン", lang: "ja" },
-  ],
+  groupKey: "hero", targetLang: "ja", sourceLang: "en",
+  glossary: [{ source: "Acme" }, { source: "Sign in", target: "ログイン", lang: "ja" }],
   context: "A landing page",
-  segments: [
-    { id: "title", text: "Welcome to Acme", metadata: { role: "title" } },
-  ],
+  segments: [{ id: "title", text: "Welcome to Acme", metadata: { role: "title" } }],
 };
 
 describe("buildTranslatorPrompt", () => {
@@ -33,28 +21,19 @@ describe("buildTranslatorPrompt", () => {
     expect(p).toContain("title");
   });
   it("includes prior critique on revision", () => {
-    const p = buildTranslatorPrompt(group, {
-      critique: "too literal",
-      gateViolations: ["missing placeholder"],
-    });
+    const p = buildTranslatorPrompt(group, { critique: "too literal", gateViolations: ["missing placeholder"] });
     expect(p).toContain("too literal");
     expect(p).toContain("missing placeholder");
   });
   it("includes fuzzy TM suggestions when provided", () => {
-    const p = buildTranslatorPrompt(group, {
-      suggestions: { title: "Acme へようこそ" },
-    });
+    const p = buildTranslatorPrompt(group, { suggestions: { title: "Acme へようこそ" } });
     expect(p).toContain("Acme へようこそ");
   });
 });
 
 describe("ReviewSchema", () => {
   it("validates a reviewer verdict", () => {
-    const r = ReviewSchema.safeParse({
-      passed: true,
-      confidence: { title: 0.9 },
-      critique: "",
-    });
+    const r = ReviewSchema.safeParse({ passed: true, confidence: { title: 0.9 }, critique: "" });
     expect(r.success).toBe(true);
   });
 });
@@ -69,10 +48,7 @@ describe("prompt templates", () => {
   it("applies a translator instruction override with placeholders filled", () => {
     const templates = {
       ...DEFAULT_TEMPLATES,
-      translator: {
-        ...DEFAULT_TEMPLATES.translator,
-        instruction: "Render {sourceLang} into {targetLang} now.",
-      },
+      translator: { ...DEFAULT_TEMPLATES.translator, instruction: "Render {sourceLang} into {targetLang} now." },
     };
     const p = buildTranslatorPrompt(group, {}, templates);
     expect(p).toContain("Render en into ja now.");
@@ -83,10 +59,7 @@ describe("prompt templates", () => {
     const draft = { title: "Acme へようこそ" };
     const templates = {
       ...DEFAULT_TEMPLATES,
-      reviewer: {
-        ...DEFAULT_TEMPLATES.reviewer,
-        instruction: "Audit {sourceLang}->{targetLang}.",
-      },
+      reviewer: { ...DEFAULT_TEMPLATES.reviewer, instruction: "Audit {sourceLang}->{targetLang}." },
     };
     const p = buildReviewerPrompt(group, draft, templates);
     expect(p).toContain("Audit en->ja.");

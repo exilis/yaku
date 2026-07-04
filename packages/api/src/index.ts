@@ -1,24 +1,13 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./routes.js";
-import {
-  createProvider,
-  createTranslationMemory,
-  type TranslateDeps,
-} from "@yaku/core";
+import { createProvider, createTranslationMemory, type TranslateDeps } from "@yaku/core";
 
 export { createApp } from "./routes.js";
 
 export function createServer(deps?: Partial<TranslateDeps>) {
   const resolved: TranslateDeps = {
-    provider:
-      deps?.provider ??
-      createProvider({ provider: process.env.YAKU_PROVIDER ?? "openai" }),
-    tm:
-      deps?.tm ??
-      createTranslationMemory({
-        backend: "sqlite",
-        path: process.env.YAKU_TM_PATH ?? "yaku-tm.sqlite",
-      }),
+    provider: deps?.provider ?? createProvider({ provider: process.env.YAKU_PROVIDER ?? "openai" }),
+    tm: deps?.tm ?? createTranslationMemory({ backend: "sqlite", path: process.env.YAKU_TM_PATH ?? "yaku-tm.sqlite" }),
   };
   return createApp(resolved, { profileBase: process.env.YAKU_PROFILE_BASE });
 }

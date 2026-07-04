@@ -14,15 +14,11 @@ export class OpenAIProvider implements LLMProvider {
   private parseRetries: number;
 
   constructor(opts: OpenAIProviderOptions = {}) {
-    this.client =
-      opts.client ??
-      new OpenAI({ apiKey: opts.apiKey ?? process.env.OPENAI_API_KEY });
+    this.client = opts.client ?? new OpenAI({ apiKey: opts.apiKey ?? process.env.OPENAI_API_KEY });
     this.parseRetries = opts.parseRetries ?? 1;
   }
 
-  async complete<T>(
-    args: CompleteArgs<T>,
-  ): Promise<{ value: T; usage: TokenUsage }> {
+  async complete<T>(args: CompleteArgs<T>): Promise<{ value: T; usage: TokenUsage }> {
     let lastErr: unknown;
     for (let attempt = 0; attempt <= this.parseRetries; attempt++) {
       const res = await withRetry(() =>
@@ -40,7 +36,7 @@ export class OpenAIProvider implements LLMProvider {
                   : `${args.prompt}\n\nIMPORTANT: respond with ONLY valid JSON matching the requested schema.`,
             },
           ],
-        }),
+        })
       );
       const content = res.choices[0]?.message?.content ?? "";
       const usage: TokenUsage = {
@@ -54,9 +50,6 @@ export class OpenAIProvider implements LLMProvider {
         lastErr = err;
       }
     }
-    throw new Error(
-      `OpenAIProvider: failed to parse response into schema: ${String(lastErr)}`,
-      { cause: lastErr },
-    );
+    throw new Error(`OpenAIProvider: failed to parse response into schema: ${String(lastErr)}`, { cause: lastErr });
   }
 }

@@ -1,10 +1,5 @@
 import Database from "better-sqlite3";
-import type {
-  TranslationMemory,
-  TMEntry,
-  TMMatch,
-  FuzzyOptions,
-} from "./types.js";
+import type { TranslationMemory, TMEntry, TMMatch, FuzzyOptions } from "./types.js";
 import { trigramSimilarity } from "./fuzzy.js";
 
 // Sentinel for the "no namespace" bucket. Uses a NUL prefix so it can never
@@ -40,41 +35,23 @@ export class SqliteTranslationMemory implements TranslationMemory {
     `);
   }
 
-  async lookupExact(
-    sourceText: string,
-    sourceLang: string,
-    targetLang: string,
-    namespace?: string,
-  ): Promise<TMEntry | null> {
+  async lookupExact(sourceText: string, sourceLang: string, targetLang: string, namespace?: string): Promise<TMEntry | null> {
     const row = this.db
-      .prepare(
-        `SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=? AND source_text=?`,
-      )
-      .get(NS(namespace), sourceLang, targetLang, sourceText) as
-      | TMRow
-      | undefined;
+      .prepare(`SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=? AND source_text=?`)
+      .get(NS(namespace), sourceLang, targetLang, sourceText) as TMRow | undefined;
     return row ? rowToEntry(row) : null;
   }
 
-  async lookupFuzzy(
-    sourceText: string,
-    sourceLang: string,
-    targetLang: string,
-    opts: FuzzyOptions,
-    namespace?: string,
-  ): Promise<TMMatch[]> {
+  async lookupFuzzy(sourceText: string, sourceLang: string, targetLang: string, opts: FuzzyOptions, namespace?: string): Promise<TMMatch[]> {
     if (opts.strategy === "off" || opts.strategy === "semantic") return [];
     // v1: loads candidate rows for (namespace, langs) and ranks in JS. O(rows) per query; acceptable for moderate TM sizes, revisit with an index/ANN for scale.
     const rows = this.db
-      .prepare(
-        `SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=?`,
-      )
+      .prepare(`SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=?`)
       .all(NS(namespace), sourceLang, targetLang) as TMRow[];
     const matches: TMMatch[] = [];
     for (const row of rows) {
       const score = trigramSimilarity(sourceText, row.source_text);
-      if (score >= opts.threshold)
-        matches.push({ entry: rowToEntry(row), score });
+      if (score >= opts.threshold) matches.push({ entry: rowToEntry(row), score });
     }
     matches.sort((a, b) => b.score - a.score);
     return opts.limit ? matches.slice(0, opts.limit) : matches;
@@ -82,43 +59,21 @@ export class SqliteTranslationMemory implements TranslationMemory {
 
   async upsert(entry: TMEntry): Promise<void> {
     this.db
-      .prepare(
-        `
+      .prepare(`
         INSERT INTO tm (namespace, source_lang, target_lang, source_text, translated_text, source_hash)
         VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(namespace, source_lang, target_lang, source_text)
         DO UPDATE SET translated_text=excluded.translated_text, source_hash=excluded.source_hash
-      `,
-      )
-      .run(
-        NS(entry.namespace),
-        entry.sourceLang,
-        entry.targetLang,
-        entry.sourceText,
-        entry.translatedText,
-        entry.sourceHash,
-      );
+      `)
+      .run(NS(entry.namespace), entry.sourceLang, entry.targetLang, entry.sourceText, entry.translatedText, entry.sourceHash);
   }
 
-  async invalidate(filter: {
-    sourceLang?: string;
-    targetLang?: string;
-    namespace?: string;
-  }): Promise<void> {
+  async invalidate(filter: { sourceLang?: string; targetLang?: string; namespace?: string }): Promise<void> {
     const clauses: string[] = [];
     const params: string[] = [];
-    if (filter.namespace !== undefined) {
-      clauses.push("namespace=?");
-      params.push(NS(filter.namespace));
-    }
-    if (filter.sourceLang) {
-      clauses.push("source_lang=?");
-      params.push(filter.sourceLang);
-    }
-    if (filter.targetLang) {
-      clauses.push("target_lang=?");
-      params.push(filter.targetLang);
-    }
+    if (filter.namespace !== undefined) { clauses.push("namespace=?"); params.push(NS(filter.namespace)); }
+    if (filter.sourceLang) { clauses.push("source_lang=?"); params.push(filter.sourceLang); }
+    if (filter.targetLang) { clauses.push("target_lang=?"); params.push(filter.targetLang); }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     this.db.prepare(`DELETE FROM tm ${where}`).run(...params);
   }

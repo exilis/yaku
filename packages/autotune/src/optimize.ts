@@ -10,10 +10,7 @@ export interface OptimizeArgs {
   budgetUsd: number;
   plateauK: number;
   /** Inject the real propose/runCandidate, or stubs in tests. */
-  propose: (
-    best: Candidate,
-    metrics: CandidateResult,
-  ) => Promise<Candidate | null>;
+  propose: (best: Candidate, metrics: CandidateResult) => Promise<Candidate | null>;
   runCandidate: (candidate: Candidate) => Promise<CandidateResult>;
   /** Optional per-iteration hook for ledger writing (CLI supplies this). */
   onIteration?: (entry: LedgerIteration) => void;
@@ -38,33 +35,20 @@ export interface OptimizeResult {
 
 export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
   if (!Number.isInteger(args.maxIter) || args.maxIter < 0) {
-    throw new Error(
-      `optimize: maxIter must be a non-negative integer, got ${args.maxIter}`,
-    );
+    throw new Error(`optimize: maxIter must be a non-negative integer, got ${args.maxIter}`);
   }
   if (!Number.isInteger(args.plateauK) || args.plateauK < 1) {
-    throw new Error(
-      `optimize: plateauK must be a positive integer, got ${args.plateauK}`,
-    );
+    throw new Error(`optimize: plateauK must be a positive integer, got ${args.plateauK}`);
   }
   if (!Number.isFinite(args.budgetUsd) || args.budgetUsd < 0) {
-    throw new Error(
-      `optimize: budgetUsd must be a finite non-negative number, got ${args.budgetUsd}`,
-    );
+    throw new Error(`optimize: budgetUsd must be a finite non-negative number, got ${args.budgetUsd}`);
   }
 
   // Baseline (iteration 0)
   let best = args.baseline;
   let bestMetrics = await args.runCandidate(best);
   let spend = bestMetrics.estUsd;
-  args.onIteration?.({
-    iter: 0,
-    candidate: best,
-    metrics: bestMetrics,
-    decision: "baseline",
-    spendSoFar: spend,
-    best: true,
-  });
+  args.onIteration?.({ iter: 0, candidate: best, metrics: bestMetrics, decision: "baseline", spendSoFar: spend, best: true });
 
   let iterations = 0;
   let plateau = 0;
@@ -76,10 +60,7 @@ export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
     if (candidate === null) {
       // proposer exhausted / dry -> treat as plateau progress
       plateau++;
-      if (plateau >= args.plateauK) {
-        stopReason = "plateau";
-        break;
-      }
+      if (plateau >= args.plateauK) { stopReason = "plateau"; break; }
       continue;
     }
 
@@ -88,10 +69,7 @@ export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
     // The actual post-run cost is still added unconditionally, so a single
     // structurally-pricier candidate can overshoot slightly; the cap is best-effort.
     const estimatedNext = bestMetrics.estUsd;
-    if (spend + estimatedNext > args.budgetUsd) {
-      stopReason = "budget";
-      break;
-    }
+    if (spend + estimatedNext > args.budgetUsd) { stopReason = "budget"; break; }
 
     iterations++;
     let metrics: CandidateResult;
@@ -101,14 +79,8 @@ export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
       // A throwing candidate (e.g. malformed nested config rejected by the engine
       // schema) must never abort the run — treat it as an unscoreable rejection.
       metrics = {
-        quality: 0,
-        qualityMin: 0,
-        estUsd: 0,
-        gatePassRate: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        scored: 0,
-        unscoreable: true,
+        quality: 0, qualityMin: 0, estUsd: 0, gatePassRate: 0,
+        inputTokens: 0, outputTokens: 0, scored: 0, unscoreable: true,
         critiques: [`candidate evaluation failed: ${String(err)}`],
       };
     }
@@ -119,34 +91,14 @@ export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
       best = candidate;
       bestMetrics = metrics;
       plateau = 0;
-      args.onIteration?.({
-        iter: iterations,
-        candidate,
-        metrics,
-        decision: "accept",
-        spendSoFar: spend,
-        best: true,
-      });
+      args.onIteration?.({ iter: iterations, candidate, metrics, decision: "accept", spendSoFar: spend, best: true });
     } else {
       plateau++;
-      args.onIteration?.({
-        iter: iterations,
-        candidate,
-        metrics,
-        decision: "reject",
-        spendSoFar: spend,
-        best: false,
-      });
+      args.onIteration?.({ iter: iterations, candidate, metrics, decision: "reject", spendSoFar: spend, best: false });
     }
 
-    if (iterations >= args.maxIter) {
-      stopReason = "max-iter";
-      break;
-    }
-    if (plateau >= args.plateauK) {
-      stopReason = "plateau";
-      break;
-    }
+    if (iterations >= args.maxIter) { stopReason = "max-iter"; break; }
+    if (plateau >= args.plateauK) { stopReason = "plateau"; break; }
   }
 
   return { best, bestMetrics, iterations, spendUsd: spend, stopReason };

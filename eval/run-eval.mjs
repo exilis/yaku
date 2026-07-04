@@ -23,7 +23,7 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, arr) => {
     if (a.startsWith("--")) acc.push([a.slice(2), arr[i + 1]]);
     return acc;
-  }, []),
+  }, [])
 );
 const DATA_DIR = args.data ?? "/tmp/opencode/activities/activities_split";
 const LANGS = (args.langs ?? "ja,ko").split(",");
@@ -37,9 +37,7 @@ let recordIds = args.records
       .map((f) => f.replace(".json", ""));
 
 if (!process.env.OPENAI_API_KEY) {
-  console.error(
-    "ERROR: OPENAI_API_KEY not set. Run: OPENAI_API_KEY=$(cat .openai-api-key) node eval/run-eval.mjs",
-  );
+  console.error("ERROR: OPENAI_API_KEY not set. Run: OPENAI_API_KEY=$(cat .openai-api-key) node eval/run-eval.mjs");
   process.exit(1);
 }
 
@@ -55,12 +53,7 @@ const config = {
   },
   maxIterations: 3,
   reviewer: { enabled: true },
-  tm: {
-    enabled: true,
-    fuzzy: "lexical",
-    fuzzyThreshold: 0.9,
-    namespace: "activities",
-  },
+  tm: { enabled: true, fuzzy: "lexical", fuzzyThreshold: 0.9, namespace: "activities" },
   concurrency: Number(args.concurrency ?? 8),
   trace: "summary",
 };
@@ -129,16 +122,14 @@ for (const id of recordIds) {
     const outIds = lr.segments.map((s) => s.id);
     const outSet = new Set(outIds);
     roundTrip[lr.targetLang] = {
-      complete:
-        outSet.size === inputIds.size &&
-        [...inputIds].every((i) => outSet.has(i)),
+      complete: outSet.size === inputIds.size && [...inputIds].every((i) => outSet.has(i)),
       noDuplicates: outIds.length === outSet.size,
     };
     // write back per language
     const translatedRecord = applyTranslations(record, lr.segments);
     writeFileSync(
       `${OUT_DIR}/${id}.${lr.targetLang}.json`,
-      JSON.stringify(translatedRecord, null, 2),
+      JSON.stringify(translatedRecord, null, 2)
     );
   }
 
@@ -179,16 +170,13 @@ for (const id of recordIds) {
 
   console.log(
     `[${id}] ${segments.length} segs x ${LANGS.length} langs -> ${res.status} in ${Math.round(wallMs)}ms ` +
-      `(${rec.perLanguage.map((p) => `${p.lang}:${p.translated}t/${p.reused}r/${p.failed}f`).join(" ")})`,
+      `(${rec.perLanguage.map((p) => `${p.lang}:${p.translated}t/${p.reused}r/${p.failed}f`).join(" ")})`
   );
 }
 
 runReport.totals.wallMs = Math.round(performance.now() - overallStart);
 runReport.totals.estUsd = Number(
-  estimateUsd(
-    runReport.totals.inputTokens,
-    runReport.totals.outputTokens,
-  ).toFixed(4),
+  estimateUsd(runReport.totals.inputTokens, runReport.totals.outputTokens).toFixed(4)
 );
 
 writeFileSync(`${OUT_DIR}/report.json`, JSON.stringify(runReport, null, 2));
@@ -197,27 +185,19 @@ writeFileSync(`${OUT_DIR}/report.json`, JSON.stringify(runReport, null, 2));
 const t = runReport.totals;
 console.log("\n========== yaku eval report ==========");
 console.log(`model:        ${MODEL}`);
-console.log(
-  `records:      ${t.records}   languages/record: ${LANGS.join(",")}`,
-);
-console.log(
-  `segments:     ${t.segments} total (across all record x language results)`,
-);
+console.log(`records:      ${t.records}   languages/record: ${LANGS.join(",")}`);
+console.log(`segments:     ${t.segments} total (across all record x language results)`);
 console.log(`translated:   ${t.translated}`);
 console.log(`reused (TM):  ${t.reused}`);
 console.log(`skipped:      ${t.skipped}`);
 console.log(`failed:       ${t.failed}`);
-console.log(
-  `iterations:   ${t.iterations} (avg ${(t.iterations / Math.max(1, t.translated)).toFixed(2)} per translated seg)`,
-);
+console.log(`iterations:   ${t.iterations} (avg ${(t.iterations / Math.max(1, t.translated)).toFixed(2)} per translated seg)`);
 console.log(`tokens:       ${t.inputTokens} in / ${t.outputTokens} out`);
 console.log(`est. cost:    $${t.estUsd} (gpt-4o-mini rates)`);
 console.log(`wall time:    ${(t.wallMs / 1000).toFixed(1)}s`);
 const allComplete = runReport.records.every((r) =>
-  Object.values(r.roundTrip).every((v) => v.complete && v.noDuplicates),
+  Object.values(r.roundTrip).every((v) => v.complete && v.noDuplicates)
 );
-console.log(
-  `round-trip:   ${allComplete ? "OK — every id present once per language" : "FAILED — see report.json"}`,
-);
+console.log(`round-trip:   ${allComplete ? "OK — every id present once per language" : "FAILED — see report.json"}`);
 console.log(`outputs:      ${OUT_DIR}/<id>.<lang>.json  +  report.json`);
 console.log("======================================");

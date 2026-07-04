@@ -31,42 +31,30 @@ export interface PromptTemplates {
 
 export const DEFAULT_TEMPLATES: PromptTemplates = {
   translator: {
-    instruction:
-      "Translate the following segments from {sourceLang} to {targetLang}.",
-    jsonFormat:
-      'Return JSON: {"translations": { "<segmentId>": "<translation>", ... }} for EVERY segment id.',
-    contextLabel:
-      "Background context (do not translate this, use it for understanding):",
+    instruction: "Translate the following segments from {sourceLang} to {targetLang}.",
+    jsonFormat: 'Return JSON: {"translations": { "<segmentId>": "<translation>", ... }} for EVERY segment id.',
+    contextLabel: "Background context (do not translate this, use it for understanding):",
     glossaryHeader: "Glossary rules:",
     segmentsHeader: "Segments:",
-    suggestionsHeader:
-      "Prior translations to consider (may be reused or adapted):",
-    gateViolationsHeader:
-      "Fix these mechanical problems in your previous attempt:",
+    suggestionsHeader: "Prior translations to consider (may be reused or adapted):",
+    gateViolationsHeader: "Fix these mechanical problems in your previous attempt:",
     critiqueHeader: "Reviewer critique to address:",
   },
   reviewer: {
-    instruction:
-      "You are a professional {sourceLang}->{targetLang} translation reviewer.",
-    judgment:
-      "Judge the translations for accuracy, fluency, terminology, and tone, considering all segments together.",
-    jsonFormat:
-      'Return JSON: {"passed": bool, "confidence": {"<id>": 0..1}, "critique": "actionable notes (empty if passed)"}.',
+    instruction: "You are a professional {sourceLang}->{targetLang} translation reviewer.",
+    judgment: "Judge the translations for accuracy, fluency, terminology, and tone, considering all segments together.",
+    jsonFormat: 'Return JSON: {"passed": bool, "confidence": {"<id>": 0..1}, "critique": "actionable notes (empty if passed)"}.',
     contextLabel: "Context:",
     pairsHeader: "Source & translation pairs:",
   },
   backTranslation: {
-    instruction:
-      "Translate the following from {targetLang} back to {sourceLang}.",
-    jsonFormat:
-      'Return JSON: {"translations": {"<id>": "<back-translation>"}}.',
+    instruction: "Translate the following from {targetLang} back to {sourceLang}.",
+    jsonFormat: 'Return JSON: {"translations": {"<id>": "<back-translation>"}}.',
   },
 };
 
 function fill(s: string, group: AssembledGroup): string {
-  return s
-    .replace(/\{sourceLang\}/g, group.sourceLang)
-    .replace(/\{targetLang\}/g, group.targetLang);
+  return s.replace(/\{sourceLang\}/g, group.sourceLang).replace(/\{targetLang\}/g, group.targetLang);
 }
 
 function escapeNewlines(s: string): string {
@@ -82,7 +70,7 @@ export interface TranslatorPromptExtras {
 export function buildTranslatorPrompt(
   group: AssembledGroup,
   extras: TranslatorPromptExtras,
-  templates: PromptTemplates = DEFAULT_TEMPLATES,
+  templates: PromptTemplates = DEFAULT_TEMPLATES
 ): string {
   const t = templates.translator;
   const lines: string[] = [];
@@ -92,11 +80,7 @@ export function buildTranslatorPrompt(
   if (group.glossary.length) {
     lines.push(`\n${t.glossaryHeader}`);
     for (const g of group.glossary) {
-      lines.push(
-        g.target
-          ? `- Always translate "${g.source}" as "${g.target}".`
-          : `- Keep "${g.source}" verbatim (do not translate).`,
-      );
+      lines.push(g.target ? `- Always translate "${g.source}" as "${g.target}".` : `- Keep "${g.source}" verbatim (do not translate).`);
     }
   }
   lines.push(`\n${t.segmentsHeader}`);
@@ -107,8 +91,7 @@ export function buildTranslatorPrompt(
   }
   if (extras.suggestions && Object.keys(extras.suggestions).length) {
     lines.push(`\n${t.suggestionsHeader}`);
-    for (const [id, sug] of Object.entries(extras.suggestions))
-      lines.push(`- id="${id}": ${escapeNewlines(sug)}`);
+    for (const [id, sug] of Object.entries(extras.suggestions)) lines.push(`- id="${id}": ${escapeNewlines(sug)}`);
   }
   if (extras.gateViolations?.length) {
     lines.push(`\n${t.gateViolationsHeader}`);
@@ -121,7 +104,7 @@ export function buildTranslatorPrompt(
 export function buildReviewerPrompt(
   group: AssembledGroup,
   draft: Record<string, string>,
-  templates: PromptTemplates = DEFAULT_TEMPLATES,
+  templates: PromptTemplates = DEFAULT_TEMPLATES
 ): string {
   const t = templates.reviewer;
   const lines: string[] = [];
@@ -131,9 +114,7 @@ export function buildReviewerPrompt(
   if (group.context) lines.push(`\n${t.contextLabel}\n${group.context}`);
   lines.push(`\n${t.pairsHeader}`);
   for (const s of group.segments) {
-    lines.push(
-      `- id="${s.id}": SOURCE: ${escapeNewlines(s.text)}  | TARGET: ${escapeNewlines(draft[s.id] ?? "(missing)")}`,
-    );
+    lines.push(`- id="${s.id}": SOURCE: ${escapeNewlines(s.text)}  | TARGET: ${escapeNewlines(draft[s.id] ?? "(missing)")}`);
   }
   return lines.join("\n");
 }
@@ -141,13 +122,12 @@ export function buildReviewerPrompt(
 export function buildBackTranslationPrompt(
   group: AssembledGroup,
   draft: Record<string, string>,
-  templates: PromptTemplates = DEFAULT_TEMPLATES,
+  templates: PromptTemplates = DEFAULT_TEMPLATES
 ): string {
   const t = templates.backTranslation;
   const lines: string[] = [];
   lines.push(fill(t.instruction, group));
   lines.push(fill(t.jsonFormat, group));
-  for (const s of group.segments)
-    lines.push(`- id="${s.id}": ${escapeNewlines(draft[s.id] ?? "")}`);
+  for (const s of group.segments) lines.push(`- id="${s.id}": ${escapeNewlines(draft[s.id] ?? "")}`);
   return lines.join("\n");
 }

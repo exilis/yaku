@@ -14,30 +14,30 @@ policy `display_text` fields.
 
 ## Headline results (full 15 × 6 run)
 
-| Metric                     | Value                                                            |
-| -------------------------- | ---------------------------------------------------------------- |
-| Records × languages        | 15 × 6 = 90 document translations                                |
-| Total segment-translations | 20,544                                                           |
-| Translated                 | 20,474                                                           |
-| Reused from TM             | 70                                                               |
-| Skipped                    | 0                                                                |
-| Failed                     | **0**                                                            |
-| Round-trip integrity       | **100% — every input id present exactly once in all 90 results** |
-| Refine iterations          | 898 (avg **0.04** extra revisions per translated segment)        |
-| Tokens                     | 3,195,779 in / 1,369,487 out                                     |
-| Estimated cost             | **~$1.30** (gpt-4o-mini rates)                                   |
-| Wall time                  | 10,072 s (~2h 48m, concurrency 8)                                |
+| Metric | Value |
+|---|---|
+| Records × languages | 15 × 6 = 90 document translations |
+| Total segment-translations | 20,544 |
+| Translated | 20,474 |
+| Reused from TM | 70 |
+| Skipped | 0 |
+| Failed | **0** |
+| Round-trip integrity | **100% — every input id present exactly once in all 90 results** |
+| Refine iterations | 898 (avg **0.04** extra revisions per translated segment) |
+| Tokens | 3,195,779 in / 1,369,487 out |
+| Estimated cost | **~$1.30** (gpt-4o-mini rates) |
+| Wall time | 10,072 s (~2h 48m, concurrency 8) |
 
 ### Per-language totals (across all 15 records)
 
-| Lang    | Translated | Reused | Failed | Iterations | Tokens (in / out) |
-| ------- | ---------- | ------ | ------ | ---------- | ----------------- |
-| ja      | 3,410      | 14     | 0      | 132        | 477,945 / 198,638 |
-| ko      | 3,408      | 16     | 0      | 131        | 480,321 / 197,562 |
-| zh-Hans | 3,415      | 9      | 0      | 159        | 541,002 / 233,901 |
-| zh-Hant | 3,418      | 6      | 0      | 156        | 503,831 / 205,722 |
-| de      | 3,413      | 11     | 0      | 167        | 622,502 / 284,020 |
-| es      | 3,410      | 14     | 0      | 153        | 570,178 / 249,644 |
+| Lang | Translated | Reused | Failed | Iterations | Tokens (in / out) |
+|---|---|---|---|---|---|
+| ja | 3,410 | 14 | 0 | 132 | 477,945 / 198,638 |
+| ko | 3,408 | 16 | 0 | 131 | 480,321 / 197,562 |
+| zh-Hans | 3,415 | 9 | 0 | 159 | 541,002 / 233,901 |
+| zh-Hant | 3,418 | 6 | 0 | 156 | 503,831 / 205,722 |
+| de | 3,413 | 11 | 0 | 167 | 622,502 / 284,020 |
+| es | 3,410 | 14 | 0 | 153 | 570,178 / 249,644 |
 
 Zero failures and full round-trip integrity held across every language and every
 record, including the three largest (535, 567, and 668 translatable fields).
@@ -48,22 +48,22 @@ Chinese distinction (e.g. 小世界东京 vs 小小世界東京).
 
 ## Pilot results (3 records × 2 languages — earlier smoke run)
 
-| Metric                       | Value                           |
-| ---------------------------- | ------------------------------- |
-| Records × languages          | 3 × 2 = 6 document translations |
-| Total segment-translations   | 228                             |
-| Translated / Reused / Failed | 225 / 3 / 0                     |
-| Round-trip integrity         | 100%                            |
-| Estimated cost               | ~$0.027                         |
-| Wall time                    | 379 s                           |
+| Metric | Value |
+|---|---|
+| Records × languages | 3 × 2 = 6 document translations |
+| Total segment-translations | 228 |
+| Translated / Reused / Failed | 225 / 3 / 0 |
+| Round-trip integrity | 100% |
+| Estimated cost | ~$0.027 |
+| Wall time | 379 s |
 
 ## Per-record breakdown
 
 | Record | Segments | ja (t/r/f, iters) | ko (t/r/f, iters) | Status |
-| ------ | -------- | ----------------- | ----------------- | ------ |
-| 192745 | 15       | 15/0/0, 9         | 15/0/0, 8         | ok     |
-| 193628 | 65       | 65/0/0, 7         | 64/1/0, 5         | ok     |
-| 204263 | 34       | 33/1/0, 13        | 33/1/0, 11        | ok     |
+|---|---|---|---|---|
+| 192745 | 15 | 15/0/0, 9 | 15/0/0, 8 | ok |
+| 193628 | 65 | 65/0/0, 7 | 64/1/0, 5 | ok |
+| 204263 | 34 | 33/1/0, 13 | 33/1/0, 11 | ok |
 
 ## What worked well
 

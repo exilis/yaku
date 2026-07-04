@@ -42,10 +42,7 @@ export function buildJudgePrompt(input: JudgeInput): string {
 }
 
 /** Score one source/target pair. The judge model is fixed by the caller. */
-export async function scoreTranslation(
-  input: JudgeInput,
-  deps: JudgeDeps,
-): Promise<JudgeVerdict> {
+export async function scoreTranslation(input: JudgeInput, deps: JudgeDeps): Promise<JudgeVerdict> {
   const res = await deps.provider.complete({
     role: "reviewer",
     system: "You are a strict translation quality judge.",
@@ -58,21 +55,18 @@ export async function scoreTranslation(
 }
 
 export interface QualityAggregate {
-  quality: number; // mean
-  qualityMin: number; // worst
+  quality: number;     // mean
+  qualityMin: number;  // worst
   critiques: string[]; // non-empty critiques only
 }
 
 export function aggregateQuality(verdicts: JudgeVerdict[]): QualityAggregate {
-  if (verdicts.length === 0)
-    return { quality: 0, qualityMin: 0, critiques: [] };
+  if (verdicts.length === 0) return { quality: 0, qualityMin: 0, critiques: [] };
   const scores = verdicts.map((v) => v.score);
   const sum = scores.reduce((a, b) => a + b, 0);
   return {
     quality: sum / verdicts.length,
     qualityMin: Math.min(...scores),
-    critiques: verdicts
-      .map((v) => v.critique)
-      .filter((c) => c.trim().length > 0),
+    critiques: verdicts.map((v) => v.critique).filter((c) => c.trim().length > 0),
   };
 }

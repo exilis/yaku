@@ -9,8 +9,6 @@ describe("trigramSimilarity", () => {
     expect(trigramSimilarity("abcdef", "zyxwvu")).toBeLessThan(0.1);
   });
   it("is high for near-identical strings", () => {
-    expect(trigramSimilarity("hello world", "hello worlds")).toBeGreaterThan(
-      0.7,
-    );
+    expect(trigramSimilarity("hello world", "hello worlds")).toBeGreaterThan(0.7);
   });
 });

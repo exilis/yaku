@@ -7,11 +7,7 @@ export const glossaryGate: Gate = {
     for (const seg of group.segments) {
       const translated = draft.translations[seg.id] ?? "";
       for (const entry of group.glossary) {
-        const sourceHasTerm = contains(
-          seg.text,
-          entry.source,
-          entry.caseSensitive,
-        );
+        const sourceHasTerm = contains(seg.text, entry.source, entry.caseSensitive);
         if (!sourceHasTerm) continue;
         if (entry.target) {
           if (!translated.includes(entry.target)) {
@@ -40,11 +36,7 @@ export const glossaryGate: Gate = {
 // accepted v1 limitation suited to curated, multi-character terms. Word-boundary
 // matching is deferred because it doesn't generalize across CJK targets, where
 // there are no word boundaries to anchor on.
-function contains(
-  haystack: string,
-  needle: string,
-  caseSensitive?: boolean,
-): boolean {
+function contains(haystack: string, needle: string, caseSensitive?: boolean): boolean {
   if (caseSensitive) return haystack.includes(needle);
   return haystack.toLowerCase().includes(needle.toLowerCase());
 }

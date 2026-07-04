@@ -15,11 +15,7 @@ describe("TranslationRequestSchema", () => {
     const r = TranslationRequestSchema.safeParse({
       sourceLang: "auto",
       targetLangs: ["ja", "ko", "fr"],
-      document: {
-        id: "page1",
-        segments: [{ id: "t", text: "Hi" }],
-        context: "A landing page",
-      },
+      document: { id: "page1", segments: [{ id: "t", text: "Hi" }], context: "A landing page" },
       glossary: [{ source: "Acme" }],
       config: { maxIterations: 2 },
     });
@@ -39,12 +35,7 @@ describe("TranslationRequestSchema", () => {
     const r = TranslationRequestSchema.safeParse({
       sourceLang: "en",
       targetLangs: ["ja"],
-      document: {
-        segments: [
-          { id: "t", text: "a" },
-          { id: "t", text: "b" },
-        ],
-      },
+      document: { segments: [{ id: "t", text: "a" }, { id: "t", text: "b" }] },
     });
     expect(r.success).toBe(false);
   });
@@ -60,10 +51,7 @@ describe("TranslationRequestSchema", () => {
   });
 
   it("rejects a missing document", () => {
-    const r = TranslationRequestSchema.safeParse({
-      sourceLang: "en",
-      targetLangs: ["ja"],
-    });
+    const r = TranslationRequestSchema.safeParse({ sourceLang: "en", targetLangs: ["ja"] });
     expect(r.success).toBe(false);
   });
 

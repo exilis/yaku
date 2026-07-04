@@ -7,30 +7,18 @@ import type { TranslationRequest } from "../schemas/index.js";
 const req: TranslationRequest = {
   sourceLang: "en",
   targetLangs: ["ja", "ko"],
-  document: {
-    id: "doc1",
-    segments: [{ id: "title", text: "Welcome aboard now" }],
-  },
+  document: { id: "doc1", segments: [{ id: "title", text: "Welcome aboard now" }] },
   config: {
     tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
-    models: {
-      translator: { provider: "mock", model: "m" },
-      reviewer: { provider: "mock", model: "m" },
-    },
+    models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } },
   } satisfies TranslationRequest["config"],
 };
 
 describe("translate", () => {
   it("returns one LanguageResult per target language, each with every id", async () => {
     const provider = new MockProvider({
-      translator: [
-        { translations: { title: "ようこそ" } },
-        { translations: { title: "환영합니다" } },
-      ],
-      reviewer: [
-        { passed: true, confidence: { title: 0.9 }, critique: "" },
-        { passed: true, confidence: { title: 0.9 }, critique: "" },
-      ],
+      translator: [{ translations: { title: "ようこそ" } }, { translations: { title: "환영합니다" } }],
+      reviewer: [{ passed: true, confidence: { title: 0.9 }, critique: "" }, { passed: true, confidence: { title: 0.9 }, critique: "" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const res = await translate(req, { provider, tm });
@@ -48,14 +36,11 @@ describe("translate", () => {
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const r2: TranslationRequest = {
-      sourceLang: "en",
-      targetLangs: ["ja"],
-      document: {
-        segments: [
-          { id: "brand", text: "Acme", metadata: { doNotTranslate: true } },
-          { id: "body", text: "Hello there now", metadata: { group: "g" } },
-        ],
-      },
+      sourceLang: "en", targetLangs: ["ja"],
+      document: { segments: [
+        { id: "brand", text: "Acme", metadata: { doNotTranslate: true } },
+        { id: "body", text: "Hello there now", metadata: { group: "g" } },
+      ] },
       config: req.config,
     };
     const res = await translate(r2, { provider, tm });
@@ -67,21 +52,13 @@ describe("translate", () => {
   it("marks document partial when a segment fails", async () => {
     const provider = new MockProvider({
       translator: [{ translations: {} }],
-      reviewer: [
-        { passed: false, confidence: {}, critique: "x" },
-        { passed: false, confidence: {}, critique: "x" },
-        { passed: false, confidence: {}, critique: "x" },
-      ],
+      reviewer: [{ passed: false, confidence: {}, critique: "x" }, { passed: false, confidence: {}, critique: "x" }, { passed: false, confidence: {}, critique: "x" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const r3: TranslationRequest = {
-      sourceLang: "en",
-      targetLangs: ["ja"],
+      sourceLang: "en", targetLangs: ["ja"],
       document: { segments: [{ id: "x", text: "Hello there now" }] },
-      config: {
-        ...req.config,
-        maxIterations: 1,
-      } satisfies TranslationRequest["config"],
+      config: { ...req.config, maxIterations: 1 } satisfies TranslationRequest["config"],
     };
     const res = await translate(r3, { provider, tm });
     expect(res.status).toBe("partial");
@@ -97,53 +74,25 @@ describe("translate", () => {
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const r4: TranslationRequest = {
-      sourceLang: "en",
-      targetLangs: ["ja"],
+      sourceLang: "en", targetLangs: ["ja"],
       document: { segments: [{ id: "x", text: "Hello there now" }] },
-      config: {
-        tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
-        models: {
-          translator: { provider: "mock", model: "m" },
-          reviewer: { provider: "mock", model: "m" },
-        },
-        budget: { maxUsd: 0 },
-      } satisfies TranslationRequest["config"],
+      config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } }, budget: { maxUsd: 0 } } satisfies TranslationRequest["config"],
     };
     const res = await translate(r4, { provider, tm });
     expect(res.results[0]!.summary.budgetHit).toBe(true);
   });
 
   it("summary trace omits per-iteration drafts; full trace includes them", async () => {
-    const mk = () =>
-      new MockProvider({
-        translator: [{ translations: { t: "訳" } }],
-        reviewer: [{ passed: true, confidence: { t: 0.9 }, critique: "" }],
-      });
+    const mk = () => new MockProvider({ translator: [{ translations: { t: "訳" } }], reviewer: [{ passed: true, confidence: { t: 0.9 }, critique: "" }] });
     const baseReq = (trace: "summary" | "full"): TranslationRequest => ({
-      sourceLang: "en",
-      targetLangs: ["ja"],
+      sourceLang: "en", targetLangs: ["ja"],
       document: { id: "d", segments: [{ id: "t", text: "Hello there now" }] },
-      config: {
-        trace,
-        tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
-        models: {
-          translator: { provider: "mock", model: "m" },
-          reviewer: { provider: "mock", model: "m" },
-        },
-      },
+      config: { trace, tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } },
     });
-    const sum = await translate(baseReq("summary"), {
-      provider: mk(),
-      tm: new SqliteTranslationMemory(":memory:"),
-    });
-    const full = await translate(baseReq("full"), {
-      provider: mk(),
-      tm: new SqliteTranslationMemory(":memory:"),
-    });
-    const sumGroup = (sum.trace as { groups: Array<{ iterations: unknown }> })
-      .groups[0]!;
-    const fullGroup = (full.trace as { groups: Array<{ iterations: unknown }> })
-      .groups[0]!;
+    const sum = await translate(baseReq("summary"), { provider: mk(), tm: new SqliteTranslationMemory(":memory:") });
+    const full = await translate(baseReq("full"), { provider: mk(), tm: new SqliteTranslationMemory(":memory:") });
+    const sumGroup = (sum.trace as { groups: Array<{ iterations: unknown }> }).groups[0]!;
+    const fullGroup = (full.trace as { groups: Array<{ iterations: unknown }> }).groups[0]!;
     expect(typeof sumGroup.iterations).toBe("number"); // summarized to a count
     expect(Array.isArray(fullGroup.iterations)).toBe(true); // full detail retained
   });

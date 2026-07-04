@@ -24,8 +24,5 @@ export interface LLMProvider {
 
 export interface EmbeddingProvider {
   name: string;
-  embed(
-    texts: string[],
-    model: string,
-  ): Promise<{ vectors: number[][]; usage: TokenUsage }>;
+  embed(texts: string[], model: string): Promise<{ vectors: number[][]; usage: TokenUsage }>;
 }

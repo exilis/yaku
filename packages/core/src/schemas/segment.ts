@@ -30,8 +30,7 @@ export const GlossaryEntrySchema = z
   })
   .strict()
   .refine((e) => e.lang === undefined || e.target !== undefined, {
-    message:
-      "lang can only be set when target is provided (lang scopes a forced mapping)",
+    message: "lang can only be set when target is provided (lang scopes a forced mapping)",
   });
 
 export type Segment = z.infer<typeof SegmentSchema>;

@@ -2,9 +2,7 @@
   "name": "@yaku/cli",
   "version": "0.1.0",
   "type": "module",
-  "bin": {
-    "yaku": "./dist/index.js"
-  },
+  "bin": { "yaku": "./dist/index.js" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"

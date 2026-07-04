@@ -36,7 +36,7 @@ The mechanism:
 > write a versioned profile + ledger entry.
 
 **Nothing in the hot translation path changes by default.** The engine gains the
-ability to load an optional _profile_ (config overrides + prompt template
+ability to load an optional *profile* (config overrides + prompt template
 overrides). With no active profile, behavior is byte-for-byte identical to today.
 
 ### What it tunes (bounded search space)
@@ -44,9 +44,9 @@ overrides). With no active profile, behavior is byte-for-byte identical to today
 1. **Config knobs** — `models.{translator,reviewer,backTranslator}` (provider +
    model + temperature), `maxIterations`, `reviewer.enabled`, `tm.fuzzy`,
    `tm.fuzzyThreshold`, `concurrency`.
-2. **Prompt templates** — the _static instruction text_ of the translator /
+2. **Prompt templates** — the *static instruction text* of the translator /
    reviewer / back-translation prompts.
-3. The _combination_ of the above.
+3. The *combination* of the above.
 
 ### Explicitly out of scope
 
@@ -70,7 +70,6 @@ testable with `MockProvider` and no real API calls — matching how `@yaku/core`
 is already built.
 
 ### 2.1 Gold set & sampler (`gold.ts`)
-
 - Loads a held-out reference set of source records, stored under `autotune/gold/`.
 - `sampleRecords(goldSet, n, seed)` → deterministic cheap subset for
   per-iteration eval; the full set is used for final winner validation.
@@ -80,7 +79,6 @@ is already built.
 - Refuses to run on an empty / sub-minimum gold set (not enough signal).
 
 ### 2.2 Judge (`judge.ts`)
-
 - `scoreTranslation(source, target, lang, judgeModel)` →
   `{ score: 0..100, dims: { adequacy, fluency, terminology, tone }, critique }`.
 - **Fixed and independent**: the judge model and judge prompt are pinned per run
@@ -91,7 +89,6 @@ is already built.
   away.
 
 ### 2.3 Candidate runner (`runner.ts`)
-
 - Given a candidate (config + prompt-template overrides) and a record sample:
   runs `translate()` under that profile and collects:
   - **quality** (via the judge),
@@ -101,7 +98,6 @@ is already built.
   money.
 
 ### 2.4 Proposer (`proposer.ts`)
-
 - An LLM that reads the current best candidate, its metrics, and the judge
   critiques + gate failures, then emits the **next candidate** as a
   structured, Zod-validated diff — either a knob change or a prompt-template
@@ -112,7 +108,6 @@ is already built.
   reason and retries up to `maxProposalRetries` (default 3).
 
 ### 2.5 Objective & selector (`objective.ts`)
-
 - Implements the lexicographic rule:
   1. `quality >= floor` (hard gate), then
   2. minimize `cost` (USD).
@@ -121,20 +116,17 @@ is already built.
   floating-point noise.
 
 ### 2.6 Orchestrator (`optimize.ts`)
-
 - The hill-climb loop. Enforces the iteration cap, budget cap, and plateau
   early-stop. Calls proposer → runner → selector, and appends a ledger entry
   every iteration.
 
 ### 2.7 Profile store (`profile.ts`)
-
 - Reads/writes versioned profiles
   (`autotune/profiles/<name>-v<N>.json`), maintains the `active.json` pointer,
   and appends to the run ledger (`autotune/ledger.jsonl`). Profiles are
   immutable once written.
 
 ### 2.8 CLI entry (`cli.ts`)
-
 - `yaku-autotune run …`, `yaku-autotune profiles`, `yaku-autotune show <run>`.
 
 ---
@@ -175,7 +167,6 @@ yaku-autotune run --profile activities --floor 85 --max-iter 12 --budget 5.00 \
 ```
 
 ### Invariants
-
 - **Fair comparison:** every candidate in a run is scored on the identical
   seeded sample, so deltas are real signal, not sampling noise.
 - **Budget checked before spending:** the loop never starts a runner call it
@@ -203,11 +194,11 @@ assembly** (frozen in code). Introduce a `PromptTemplates` object:
 ```ts
 interface PromptTemplates {
   translator: {
-    instruction: string; // e.g. "Translate the following segments from {sourceLang} to {targetLang}."
-    jsonFormat: string; // the "Return JSON: ..." contract line
+    instruction: string;   // e.g. "Translate the following segments from {sourceLang} to {targetLang}."
+    jsonFormat: string;    // the "Return JSON: ..." contract line
     // section labels for context / glossary / segments / critique
   };
-  reviewer: { instruction: string; jsonFormat: string /* ... */ };
+  reviewer: { instruction: string; jsonFormat: string; /* ... */ };
   backTranslation: { instruction: string; jsonFormat: string };
 }
 ```
@@ -225,7 +216,6 @@ interface PromptTemplates {
   engine merges it the same way it merges config.
 
 ### Why this shape
-
 - **Safety:** the optimizer rewrites prose, not control flow. The
   `{"translations": {...}}` JSON contract the parser depends on is preserved
   structurally; even a candidate with a bad `jsonFormat` string simply scores
@@ -245,60 +235,40 @@ before any money is spent.
 ## 5. Persisted artifacts
 
 ### Profile — what the engine consumes
-
 `autotune/profiles/<name>-v<N>.json`:
-
 ```jsonc
 {
   "name": "activities",
   "version": 3,
   "createdAt": "2026-06-27T...",
-  "parentVersion": 2, // lineage
-  "config": {
-    /* partial TranslationConfig: models, maxIterations, reviewer, tm, ... */
-  },
-  "promptTemplates": {
-    /* translator / reviewer / backTranslation static text */
-  },
+  "parentVersion": 2,                 // lineage
+  "config": { /* partial TranslationConfig: models, maxIterations, reviewer, tm, ... */ },
+  "promptTemplates": { /* translator / reviewer / backTranslation static text */ },
   "provenance": {
     "runId": "run-2026-06-27-...",
-    "goldSet": "activities",
-    "sample": 6,
-    "langs": ["ja", "ko"],
-    "judgeModel": "gpt-4o", // pinned, for honest cross-version comparison
-    "objective": { "floor": 85 },
+    "goldSet": "activities", "sample": 6, "langs": ["ja", "ko"],
+    "judgeModel": "gpt-4o",           // pinned, for honest cross-version comparison
+    "objective": { "floor": 85 }
   },
-  "metrics": { "quality": 89.2, "estUsd": 0.41, "gatePassRate": 1.0 },
+  "metrics": { "quality": 89.2, "estUsd": 0.41, "gatePassRate": 1.0 }
 }
 ```
-
 `autotune/profiles/active.json` is a tiny pointer recording the live profile
 name+version. The engine loads it (or nothing) at startup.
 
 ### Ledger — append-only audit trail
-
 `autotune/ledger.jsonl`, one line per iteration across all runs:
-
 ```jsonc
-{
-  "runId": "...",
-  "iter": 4,
-  "candidate": { "diff": "reviewer.enabled=false" },
-  "rationale": "judge floor cleared at iter2 without reviewer; cutting cost",
-  "metrics": { "quality": 86.1, "estUsd": 0.22 },
-  "decision": "accept",
-  "spendSoFar": 1.84,
-  "best": true,
-}
+{"runId":"...","iter":4,"candidate":{"diff":"reviewer.enabled=false"},
+ "rationale":"judge floor cleared at iter2 without reviewer; cutting cost",
+ "metrics":{"quality":86.1,"estUsd":0.22},
+ "decision":"accept","spendSoFar":1.84,"best":true}
 ```
-
 Never rewritten — a full forensic record of every candidate, the proposer's
 reasoning, and each accept/reject decision.
 
 ### Report — human-facing output
-
 `autotune/out/<runId>.md`:
-
 - Baseline vs winner table (quality / cost / gate-pass, with % deltas).
 - The accepted change-set with rationales (what actually moved the needle).
 - Rejected-but-interesting candidates (what was tried and didn't help).
@@ -306,7 +276,6 @@ reasoning, and each accept/reject decision.
 - The winning prompt-template diffs, inline.
 
 ### Revert story
-
 Profiles are versioned and immutable, so rollback is just repointing
 `active.json` to an earlier version — no source changes to undo.
 
@@ -315,9 +284,8 @@ Profiles are versioned and immutable, so rollback is just repointing
 ## 6. Error handling, edge cases & testing
 
 ### Failure handling during a run
-
 - **Invalid/illegal candidate** (touches judge, breaks JSON contract,
-  out-of-bounds knob): rejected at validation _before_ spending; proposer retries
+  out-of-bounds knob): rejected at validation *before* spending; proposer retries
   with the reason up to `maxProposalRetries` (default 3), then the iteration is
   skipped (counts toward plateau).
 - **Candidate run errors mid-eval** (provider 5xx, timeout, partial doc): the
@@ -335,14 +303,12 @@ Profiles are versioned and immutable, so rollback is just repointing
   best from the ledger and continues.
 
 ### Edge cases
-
 - Empty / tiny gold set → refuse to run.
 - `--dry-run` → does everything, writes report + would-be profile, but does NOT
   flip `active.json`.
 - Float noise → quality deltas below an epsilon count as "not better."
 
 ### Testing strategy (unit tests with `MockProvider`, mirroring core)
-
 - `objective.test.ts` — lexicographic `isBetter`: floor-not-cleared loses
   regardless of cheapness; both clear floor → cheaper wins; epsilon handling.
 - `proposer.test.ts` — validation rejects illegal proposals (judge edit, broken
@@ -368,6 +334,6 @@ takes its provider as an injected dependency.
 The current `eval/run-eval.mjs` harness collects cost/speed/round-trip metrics
 over the activities dataset and feeds the self-contained viewer. Autotune reuses
 the same translation-and-measure pattern but adds: (1) the frozen LLM judge for a
-quality _score_, (2) the proposer/selector hill-climb, and (3) versioned
+quality *score*, (2) the proposer/selector hill-climb, and (3) versioned
 profiles + ledger. The eval harness remains useful as a standalone reporting
 tool; autotune is the closed-loop optimizer built on the same foundations.

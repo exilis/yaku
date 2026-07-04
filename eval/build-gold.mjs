@@ -27,7 +27,7 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, arr) => {
     if (a.startsWith("--")) acc.push([a.slice(2), arr[i + 1]]);
     return acc;
-  }, []),
+  }, [])
 );
 
 const DATA_DIR = args.data ?? "/tmp/opencode/activities/activities_split";
@@ -86,10 +86,10 @@ for (const id of recordIds) {
 }
 
 console.log(
-  `\nGold set: ${written} record(s) written to ${OUT_DIR}/ (${skipped} skipped), langs=${LANGS.join(",")}.`,
+  `\nGold set: ${written} record(s) written to ${OUT_DIR}/ (${skipped} skipped), langs=${LANGS.join(",")}.`
 );
 if (written < 3) {
   console.warn(
-    `WARNING: autotune requires at least 3 gold records (MIN_GOLD). Add more before running 'yaku-autotune run'.`,
+    `WARNING: autotune requires at least 3 gold records (MIN_GOLD). Add more before running 'yaku-autotune run'.`
   );
 }

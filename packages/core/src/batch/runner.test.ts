@@ -6,16 +6,9 @@ import type { TranslationRequest } from "../schemas/index.js";
 
 function makeReq(id: string, text: string): TranslationRequest {
   return {
-    sourceLang: "en",
-    targetLangs: ["ja"],
+    sourceLang: "en", targetLangs: ["ja"],
     document: { id, segments: [{ id: "t", text }] },
-    config: {
-      tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
-      models: {
-        translator: { provider: "mock", model: "m" },
-        reviewer: { provider: "mock", model: "m" },
-      },
-    } satisfies TranslationRequest["config"],
+    config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } } satisfies TranslationRequest["config"],
   };
 }
 
@@ -27,11 +20,7 @@ describe("translateBatch", () => {
       reviewer: [{ passed: true, confidence: { t: 0.9 }, critique: "" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const results = await translateBatch(
-      [makeReq("A", "Hello there now"), makeReq("B", "Another line here")],
-      { provider, tm },
-      2,
-    );
+    const results = await translateBatch([makeReq("A", "Hello there now"), makeReq("B", "Another line here")], { provider, tm }, 2);
     expect(results).toHaveLength(2);
     expect(results[0]!.status).toBe("ok");
     expect(results[1]!.status).toBe("partial"); // B failed gracefully

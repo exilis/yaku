@@ -1,12 +1,5 @@
 import { z } from "zod";
-import {
-  mkdirSync,
-  writeFileSync,
-  appendFileSync,
-  readFileSync,
-  readdirSync,
-  existsSync,
-} from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 export const ProfileSchema = z.object({
@@ -59,44 +52,30 @@ export function writeProfile(baseDir: string, profile: Profile): string {
   const dir = profilesDir(baseDir);
   ensureDir(dir);
   const path = join(dir, `${profile.name}-v${profile.version}.json`);
-  if (existsSync(path))
-    throw new Error(`profile already exists (immutable): ${path}`);
+  if (existsSync(path)) throw new Error(`profile already exists (immutable): ${path}`);
   writeFileSync(path, JSON.stringify(profile, null, 2));
   return path;
 }
 
 /** Point active.json at a profile name+version. */
-export function setActive(
-  baseDir: string,
-  name: string,
-  version: number,
-): void {
+export function setActive(baseDir: string, name: string, version: number): void {
   const dir = profilesDir(baseDir);
   ensureDir(dir);
-  writeFileSync(
-    join(dir, "active.json"),
-    JSON.stringify({ name, version }, null, 2),
-  );
+  writeFileSync(join(dir, "active.json"), JSON.stringify({ name, version }, null, 2));
 }
 
 /** Read the active profile (or null if none set / missing). */
 export function readActiveProfile(baseDir: string): Profile | null {
   const activePath = join(profilesDir(baseDir), "active.json");
   if (!existsSync(activePath)) return null;
-  const { name, version } = JSON.parse(readFileSync(activePath, "utf8")) as {
-    name: string;
-    version: number;
-  };
+  const { name, version } = JSON.parse(readFileSync(activePath, "utf8")) as { name: string; version: number };
   const profilePath = join(profilesDir(baseDir), `${name}-v${version}.json`);
   if (!existsSync(profilePath)) return null;
   return ProfileSchema.parse(JSON.parse(readFileSync(profilePath, "utf8")));
 }
 
 /** Append one entry to the append-only ledger. */
-export function appendLedger(
-  baseDir: string,
-  entry: Record<string, unknown>,
-): void {
+export function appendLedger(baseDir: string, entry: Record<string, unknown>): void {
   ensureDir(baseDir);
   appendFileSync(join(baseDir, "ledger.jsonl"), JSON.stringify(entry) + "\n");
 }

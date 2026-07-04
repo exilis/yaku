@@ -24,9 +24,7 @@ describe("sampleRecords", () => {
   it("different seeds can produce different samples", () => {
     const a = sampleRecords(makeGold(50), 5, 1);
     const b = sampleRecords(makeGold(50), 5, 2);
-    expect(a.map((r) => r.document.id)).not.toEqual(
-      b.map((r) => r.document.id),
-    );
+    expect(a.map((r) => r.document.id)).not.toEqual(b.map((r) => r.document.id));
   });
 
   it("returns all records when n >= length", () => {

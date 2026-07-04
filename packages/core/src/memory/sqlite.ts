@@ -63,7 +63,9 @@ export class SqliteTranslationMemory implements TranslationMemory {
     opts: FuzzyOptions,
     namespace?: string,
   ): Promise<TMMatch[]> {
-    if (opts.strategy === "off" || opts.strategy === "semantic") return [];
+    if (opts.strategy === "off") return [];
+    // This backend has no embedding support: "semantic" and "both" degrade to
+    // lexical trigram matching (better a lexical hint than silently nothing).
     // v1: loads candidate rows for (namespace, langs) and ranks in JS. O(rows) per query; acceptable for moderate TM sizes, revisit with an index/ANN for scale.
     const rows = this.db
       .prepare(

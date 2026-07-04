@@ -1,16 +1,37 @@
 -- allium: 3
 --
 -- yaku translation engine — core behavioral specification.
--- Scope: the load-bearing guarantees of the agentic translation engine
--- (@yaku/core). Surface-specific transport (CLI/API/MCP) is out of scope; those
--- are thin wrappers that share this contract.
--- See: docs/superpowers/specs/2026-06-26-yaku-core-decisions.md
 --
+-- Scope: the load-bearing guarantees of the agentic translation engine
+-- (@yaku/core) and the behavioral contract of its three thin transport
+-- surfaces (CLI / HTTP API / MCP). Surface transport mechanics (flag parsing,
+-- HTTP status codes, MCP framing) are implementation; the surfaces below exist
+-- to mark where callers enter the system.
+--
+-- Excludes:
+--   - Provider internals (OpenAI wire protocol, retry/backoff mechanics)
+--   - TM storage engines (SQLite/Postgres schemas, pgvector mechanics) —
+--     abstracted as TmEntry lookups/commits
+--   - Prompt text content (tuned by @yaku/autotune; see yaku-autotune.allium)
+--   - Eval harness (eval/*.mjs) — measurement tooling, not product behavior
+--
+-- Note: the response schema also reserves a segment status `unchanged` for a
+-- future delta-translation feature; no code path produces it today, so it is
+-- deliberately NOT part of this behavioral contract.
+--
+-- See: docs/superpowers/specs/2026-06-26-yaku-core-decisions.md
+-- See: docs/superpowers/specs/2026-07-04-yaku-spec-enrichment-decisions.md
 
--- A translatable unit. `id` is the stable round-trip key the caller maps to a
--- DB field. `source_hash` is derived from `text` and is independent of the
--- target language, so it anchors cross-language consistency and incremental
--- re-runs.
+------------------------------------------------------------
+-- Entities
+------------------------------------------------------------
+
+-- A translatable unit, supplied by the caller — no rule in this spec creates
+-- one, so the checker reports the entity itself as "unused" (accepted; its
+-- fields are referenced by the lifecycle rules below). `id` is the stable
+-- round-trip key the caller maps to a DB field. `source_hash` is derived from
+-- `text` and is independent of the target language, so it anchors
+-- cross-language consistency and incremental re-runs.
 entity Segment {
     id: String
     text: String
@@ -21,30 +42,60 @@ entity Segment {
 }
 
 -- The result of translating one Segment into one target language, keyed by the
--- same `id`. `status` drives the per-segment lifecycle.
+-- same `id`. `status` drives the per-segment lifecycle. Every input id appears
+-- exactly once per target language in the response (round-trip guarantee).
 entity SegmentResult {
     id: String
     target_lang: String
     translated_text: String
     source_hash: String
-    status: pending | reused | translated | unchanged | skipped | failed
+    status: pending | reused | translated | skipped | failed
     confidence: Decimal when status = translated
 
     transitions status {
         pending -> reused
         pending -> translated
-        pending -> unchanged
         pending -> skipped
         pending -> failed
-        terminal: reused, translated, unchanged, skipped, failed
+        terminal: reused, translated, skipped, failed
     }
 
     -- The round-trip key never changes and the hash matches its source Segment.
     invariant SourceHashCarried { this.source_hash != "" }
 }
 
+-- The agentic refine loop for one assembled group of segments in one target
+-- language: draft -> deterministic gates -> independent reviewer -> revise,
+-- until accepted or a bound is hit. `iterations` counts LLM draft passes; a
+-- group served entirely from exact TM hits runs zero.
+entity GroupLoop {
+    group_key: String
+    source_lang: String
+    target_lang: String
+    iterations: Integer
+    max_iterations: Integer
+    reviewer_enabled: Boolean
+    status: running | accepted | max_iterations | budget_hit | back_translation_ok
+
+    transitions status {
+        running -> accepted
+        running -> max_iterations
+        running -> budget_hit
+        accepted -> back_translation_ok
+        accepted -> max_iterations
+        terminal: max_iterations, budget_hit, back_translation_ok
+    }
+
+    -- The loop is bounded: it never drafts more than max_iterations times
+    -- (the optional back-translation revise pass consumes a slot from the
+    -- same budget rather than extending it).
+    invariant BoundedIterations { this.iterations <= this.max_iterations }
+    invariant NonNegativeIterations { this.iterations >= 0 }
+}
+
 -- A stored, reusable translation in the translation memory, keyed by
--- (namespace, source_lang, target_lang, source_text).
+-- (namespace, source_lang, target_lang, source_text). Absence of a namespace
+-- is itself a bucket that can never collide with a caller-supplied name.
 entity TmEntry {
     source_text: String
     source_lang: String
@@ -55,12 +106,13 @@ entity TmEntry {
     invariant NonEmptyTranslation { this.translated_text != "" }
 }
 
--- The per-language outcome for a document. `status` is partial when any segment
--- failed but not all; failed only when every segment failed.
+-- The per-language outcome for a document. A failed segment degrades the
+-- language to partial; `failed` is reserved for harder failures (a
+-- whole-document crash), never for per-segment isolation.
 entity LanguageResult {
     target_lang: String
     status: ok | partial | failed
-    stop_reason: accepted | max_iterations | budget_hit | back_translation_ok
+    budget_max_usd: Decimal?
 
     transitions status {
         ok -> partial
@@ -70,58 +122,279 @@ entity LanguageResult {
     }
 }
 
+------------------------------------------------------------
+-- Surfaces
+--
+-- Three thin wrappers over the same translate() contract. Each surface
+-- validates the raw request against the same schema and merges the active
+-- autotune profile (when configured) identically — no surface may diverge.
+------------------------------------------------------------
+
+surface TranslateCli {
+    -- `yaku translate [--in f] [--out f] [--provider p] [--tm path]
+    --                 [--trace lvl] [--source l] [--target l1,l2]
+    --                 [--profile-base dir]`
+    triggers: TranslateRequested
+
+    -- `yaku tm export --tm path` / `yaku tm import --tm path [--in f]`
+    triggers: TmExportRequested
+    triggers: TmImportRequested
+
+    -- `yaku tm invalidate --tm path [--source l] [--target l] [--namespace ns] [--all]`
+    triggers: TmInvalidateRequested
+}
+
+surface HttpApi {
+    -- `POST /translate` (GET /health is transport plumbing, not behavior)
+    triggers: TranslateRequested
+}
+
+surface McpServer {
+    -- tools: translate, tm_lookup, tm_invalidate
+    triggers: TranslateRequested
+    triggers: TmLookupRequested
+    triggers: TmInvalidateRequested
+}
+
+------------------------------------------------------------
+-- Rules — request intake
+------------------------------------------------------------
+
+-- A validated request fans out into per-language results, per-group loops, and
+-- per-segment pending results. This is the single entry point shared by every
+-- surface; nothing else creates these entities.
+rule BeginTranslation {
+    when: TranslateRequested(request)
+    ensures:
+        let languageresult = LanguageResult.created(
+            target_lang: request.target_lang,
+            status: ok,
+            budget_max_usd: request.budget_max_usd
+        )
+        let grouploop = GroupLoop.created(
+            group_key: request.group_key,
+            source_lang: request.source_lang,
+            target_lang: request.target_lang,
+            iterations: 0,
+            max_iterations: request.max_iterations,
+            reviewer_enabled: request.reviewer_enabled,
+            status: running
+        )
+        let segmentresult = SegmentResult.created(
+            id: request.segment_id,
+            target_lang: request.target_lang,
+            translated_text: "",
+            source_hash: request.segment_source_hash,
+            status: pending
+        )
+        languageresult.status = ok
+        grouploop.status = running
+        segmentresult.status = pending
+}
+
+-- Prompt template overrides are structurally validated (known sections,
+-- string leaves) and deep-merged over the engine defaults, so a caller can
+-- override a single string without supplying the whole template object and a
+-- malformed override is rejected at the boundary instead of crashing the grouploop.
+rule MergeTemplateOverrides {
+    when: TranslateRequested(request)
+    ensures:
+        request.templates_resolved
+}
+
+-- When a surface is configured with an autotune profile base, the active
+-- profile is merged over the RAW request body as a baseline: values the caller
+-- explicitly sent win over the profile, but schema defaults materialized by
+-- validation never clobber the profile's tuned values. All three surfaces
+-- share this exact ordering.
+rule ApplyActiveProfileAsBaseline {
+    when: TranslateRequested(request)
+    requires: request.profile_base_configured
+    ensures:
+        request.profile_merged_over_raw_body
+}
+
+------------------------------------------------------------
+-- Rules — translation lifecycle
+------------------------------------------------------------
+
 -- An exact translation-memory hit is served without any model call.
 rule ReuseExactMatch {
-    when: ExactTmHit(result)
-    requires: result.status = pending
+    when: ExactTmHit(segmentresult)
+    requires: segmentresult.status = pending
     ensures:
-        result.status = reused
+        segmentresult.status = reused
+}
+
+-- A fuzzy translation-memory hit is never served directly: it is injected
+-- into the translator prompt as a suggestion the model may reuse or adapt.
+-- Only exact hits bypass the model.
+rule SuggestFuzzyMatch {
+    when: FuzzyTmHit(segmentresult)
+    requires: segmentresult.status = pending
+    ensures:
+        segmentresult.fuzzy_suggestion_added_to_prompt
+        segmentresult.status = pending
 }
 
 -- A do-not-translate segment is returned verbatim and skipped; no model runs.
 rule SkipDoNotTranslate {
-    when: AssembleSegment(result, segment)
+    when: AssembleSegment(segmentresult, segment)
     requires:
-        result.status = pending
+        segmentresult.status = pending
         segment.do_not_translate
     ensures:
-        result.status = skipped
-        result.translated_text = segment.text
-        result.source_hash = segment.source_hash
+        segmentresult.status = skipped
+        segmentresult.translated_text = segment.text
+        segmentresult.source_hash = segment.source_hash
+}
+
+-- A group whose every segment is an exact TM hit completes with zero LLM
+-- iterations — reuse must not inflate the iteration count.
+rule CompleteFromMemoryAlone {
+    when: AllSegmentsReused(grouploop)
+    requires: grouploop.status = running
+    ensures:
+        grouploop.status = accepted
+        grouploop.iterations = 0
 }
 
 -- A segment with no translation-memory hit is translated by the agentic loop
--- (draft, deterministic gates, independent reviewer, optional back-translation)
--- and carries its source segment's language-independent hash.
+-- and carries its source segment's language-independent hash. When the
+-- reviewer is enabled (the default), a draft is accepted only when the
+-- deterministic gates AND the independent reviewer both pass — neither alone
+-- is sufficient. With the reviewer disabled (an explicit config choice,
+-- including via an autotune profile), the deterministic gates alone accept.
 rule TranslateFresh {
-    when: AcceptDraft(result, segment)
-    requires: result.status = pending
+    when: AcceptDraft(segmentresult, segment, grouploop)
+    requires:
+        segmentresult.status = pending
+        grouploop.status = running
+        grouploop.reviewer_enabled
     ensures:
-        result.status = translated
-        result.source_hash = segment.source_hash
+        segmentresult.status = translated
+        segmentresult.source_hash = segment.source_hash
+        grouploop.status = accepted
+
+    @guidance
+        -- Gate violations and reviewer critique are fed back into the next
+        -- draft attempt verbatim, so the model can repair mechanical problems
+        -- (placeholders, markup, length, glossary, leftover source, ui-label
+        -- expansion) and quality problems in the same revision.
 }
 
--- An accepted translation is committed to the translation memory for reuse.
-rule CommitAcceptedToMemory {
-    when: CommitTranslation(entry, lang)
-    requires: lang.stop_reason in {accepted, back_translation_ok}
+-- With the reviewer explicitly disabled, passing the deterministic gates alone
+-- accepts the draft. This is a deliberate config trade (speed/cost over an
+-- independent quality check), never a default.
+rule TranslateFreshGatesOnly {
+    when: AcceptDraftGatesOnly(segmentresult, segment, grouploop)
+    requires:
+        segmentresult.status = pending
+        grouploop.status = running
+        not grouploop.reviewer_enabled
     ensures:
-        entry.translated_text != ""
+        segmentresult.status = translated
+        segmentresult.source_hash = segment.source_hash
+        grouploop.status = accepted
+}
+
+-- A loop that exhausts its iteration budget stops with the best-so-far draft;
+-- surviving results carry a warning rather than being discarded.
+rule StopAtMaxIterations {
+    when: ExhaustIterations(grouploop)
+    requires: grouploop.status = running
+    ensures:
+        grouploop.status = max_iterations
+        grouploop.iterations = grouploop.max_iterations
+}
+
+-- A loop whose accumulated cost reaches the per-language budget stops early
+-- with the best-so-far draft. The budget is enforced per target language, not
+-- per request, and requires a provider that reports dollar cost.
+rule StopAtBudget {
+    when: BudgetExhausted(grouploop, languageresult)
+    requires:
+        grouploop.status = running
+        languageresult.budget_max_usd != null
+    ensures:
+        grouploop.status = budget_hit
+}
+
+-- Optional back-translation verification: an accepted draft is translated back
+-- to the source language, and drift beyond the configured threshold triggers
+-- one bounded extra revise pass. Only a draft that is actually clean (no
+-- drift, or drift repaired by a gate-passing revision) earns the clean stop.
+rule VerifyByBackTranslation {
+    when: BackTranslationClean(grouploop)
+    requires: grouploop.status = accepted
+    ensures:
+        grouploop.status = back_translation_ok
+}
+
+-- Any failure of back-translation verification demotes the stop reason so the
+-- draft is returned best-so-far (with a warning) but never earns a clean stop
+-- or a TM commit. This covers both: (a) the revise pass reintroducing gate
+-- violations, and (b) drift detected with no iteration slot left to revise.
+rule DemoteOnBackTranslationFailure {
+    when: BackTranslationFailed(grouploop)
+    requires: grouploop.status = accepted
+    ensures:
+        grouploop.status = max_iterations
+}
+
+-- An accepted, non-empty translation is committed to the translation memory
+-- for reuse. Only clean stops commit; best-so-far output from an exhausted or
+-- budget-limited loop is returned to the caller but never memorized, and an
+-- empty translation is never memorized (it would poison exact-match lookups).
+rule CommitAcceptedToMemory {
+    when: CommitTranslation(segment, grouploop, translated_text)
+    requires:
+        grouploop.status in {accepted, back_translation_ok}
+        translated_text != ""
+    ensures:
+        let tmentry = TmEntry.created(
+            source_text: segment.text,
+            source_lang: grouploop.source_lang,
+            target_lang: grouploop.target_lang,
+            translated_text: translated_text,
+            source_hash: segment.source_hash
+        )
+        tmentry.translated_text != ""
 }
 
 -- A segment that cannot be translated fails in isolation: the language result
--- degrades to partial rather than failing the whole document.
+-- degrades to partial rather than failing the whole document, and the failed
+-- result carries the error so the caller can act on it.
 rule FailSegmentInIsolation {
-    when: SegmentFailed(result, lang)
-    requires: result.status = pending
+    when: SegmentFailed(segmentresult, languageresult)
+    requires: segmentresult.status = pending
     ensures:
-        result.status = failed
-        lang.status = partial
+        segmentresult.status = failed
+        languageresult.status = partial
 }
 
--- A loop that exhausts its iteration budget stops with a best-so-far result.
-rule StopAtMaxIterations {
-    when: ExhaustIterations(lang)
+-- A whole-document crash (e.g. in batch translation) fails every language of
+-- that document with per-segment failed results carrying the error — never a
+-- silent empty response. This is the only path to a failed language status.
+rule FailDocumentOnCrash {
+    when: DocumentCrashed(languageresult, segmentresult)
     ensures:
-        lang.stop_reason = max_iterations
+        languageresult.status = failed
+        segmentresult.status = failed
+}
+
+------------------------------------------------------------
+-- Rules — memory management
+------------------------------------------------------------
+
+-- An unfiltered TM invalidation would delete every entry; it therefore
+-- requires an explicit confirmation flag on every surface that exposes it.
+-- A filtered invalidation needs no confirmation.
+rule GuardUnfilteredInvalidate {
+    when: TmInvalidateRequested(request)
+    requires:
+        request.has_no_filter
+        not request.confirmed_all
+    ensures:
+        request.rejected
 }

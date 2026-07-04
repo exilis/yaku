@@ -13,8 +13,8 @@
 **Deferred from this plan (YAGNI for v1):** the spec mentions `--resume <runId>`
 (replay the append-only ledger to reconstruct `best` and continue a killed run).
 The append-only ledger written in Tasks 9–11 already makes runs fully
-*reconstructable* (the safety property that matters); the interactive resume
-*command* is deferred to a follow-up. Everything else in the spec is implemented
+_reconstructable_ (the safety property that matters); the interactive resume
+_command_ is deferred to a follow-up. Everything else in the spec is implemented
 here.
 
 ---
@@ -22,6 +22,7 @@ here.
 ## File Structure
 
 **Core change (`packages/core/src/`):**
+
 - Modify `orchestrator/prompts.ts` — add `PromptTemplates` type + `DEFAULT_TEMPLATES`; make the three build functions accept an optional `templates`.
 - Modify `orchestrator/group-loop.ts` — pass `config.promptTemplates` into the build functions.
 - Modify `schemas/config.ts` — add optional `promptTemplates` to the config schema (passthrough object).
@@ -29,6 +30,7 @@ here.
 - Modify `orchestrator/prompts.test.ts` — add coverage for defaults + overrides.
 
 **New package (`packages/autotune/`):**
+
 - `package.json`, `tsconfig.json`
 - `src/types.ts` — shared types: `Candidate`, `CandidateResult`, `Pricing`, `Objective`.
 - `src/pricing.ts` — token→USD pricing table + `estimateUsd`.
@@ -44,6 +46,7 @@ here.
 - Tests colocated: `*.test.ts` next to each module.
 
 **Convention notes (discovered from the codebase):**
+
 - All intra-package imports use the `.js` extension (NodeNext), even from `.ts` files. Example: `import { foo } from "./foo.js";`.
 - `tsconfig.json` extends `../../tsconfig.base.json`, sets `outDir: ./dist`, `rootDir: ./src`, `include: ["src/**/*"]`, `exclude: ["src/**/*.test.ts"]`.
 - Tests use `import { describe, it, expect } from "vitest";`.
@@ -55,6 +58,7 @@ here.
 ## Task 0: Scaffold the `@yaku/autotune` package
 
 **Files:**
+
 - Create: `packages/autotune/package.json`
 - Create: `packages/autotune/tsconfig.json`
 - Create: `packages/autotune/src/index.ts`
@@ -121,6 +125,7 @@ git commit -m "chore: scaffold @yaku/autotune package"
 ## Task 1: Core — overridable prompt templates
 
 **Files:**
+
 - Modify: `packages/core/src/orchestrator/prompts.ts`
 - Modify: `packages/core/src/orchestrator/prompts.test.ts`
 - Modify: `packages/core/src/index.ts`
@@ -130,7 +135,11 @@ git commit -m "chore: scaffold @yaku/autotune package"
 Add these tests to the bottom of `packages/core/src/orchestrator/prompts.test.ts`:
 
 ```ts
-import { buildReviewerPrompt, buildBackTranslationPrompt, DEFAULT_TEMPLATES } from "./prompts.js";
+import {
+  buildReviewerPrompt,
+  buildBackTranslationPrompt,
+  DEFAULT_TEMPLATES,
+} from "./prompts.js";
 
 describe("prompt templates", () => {
   it("DEFAULT_TEMPLATES reproduces the original translator wording", () => {
@@ -142,7 +151,10 @@ describe("prompt templates", () => {
   it("applies a translator instruction override with placeholders filled", () => {
     const templates = {
       ...DEFAULT_TEMPLATES,
-      translator: { ...DEFAULT_TEMPLATES.translator, instruction: "Render {sourceLang} into {targetLang} now." },
+      translator: {
+        ...DEFAULT_TEMPLATES.translator,
+        instruction: "Render {sourceLang} into {targetLang} now.",
+      },
     };
     const p = buildTranslatorPrompt(group, {}, templates);
     expect(p).toContain("Render en into ja now.");
@@ -154,7 +166,10 @@ describe("prompt templates", () => {
     const draft = { title: "Acme へようこそ" };
     const templates = {
       ...DEFAULT_TEMPLATES,
-      reviewer: { ...DEFAULT_TEMPLATES.reviewer, instruction: "Audit {sourceLang}->{targetLang}." },
+      reviewer: {
+        ...DEFAULT_TEMPLATES.reviewer,
+        instruction: "Audit {sourceLang}->{targetLang}.",
+      },
     };
     const p = buildReviewerPrompt(group, draft, templates);
     expect(p).toContain("Audit en->ja.");
@@ -208,30 +223,42 @@ export interface PromptTemplates {
 
 export const DEFAULT_TEMPLATES: PromptTemplates = {
   translator: {
-    instruction: "Translate the following segments from {sourceLang} to {targetLang}.",
-    jsonFormat: 'Return JSON: {"translations": { "<segmentId>": "<translation>", ... }} for EVERY segment id.',
-    contextLabel: "Background context (do not translate this, use it for understanding):",
+    instruction:
+      "Translate the following segments from {sourceLang} to {targetLang}.",
+    jsonFormat:
+      'Return JSON: {"translations": { "<segmentId>": "<translation>", ... }} for EVERY segment id.',
+    contextLabel:
+      "Background context (do not translate this, use it for understanding):",
     glossaryHeader: "Glossary rules:",
     segmentsHeader: "Segments:",
-    suggestionsHeader: "Prior translations to consider (may be reused or adapted):",
-    gateViolationsHeader: "Fix these mechanical problems in your previous attempt:",
+    suggestionsHeader:
+      "Prior translations to consider (may be reused or adapted):",
+    gateViolationsHeader:
+      "Fix these mechanical problems in your previous attempt:",
     critiqueHeader: "Reviewer critique to address:",
   },
   reviewer: {
-    instruction: "You are a professional {sourceLang}->{targetLang} translation reviewer.",
-    judgment: "Judge the translations for accuracy, fluency, terminology, and tone, considering all segments together.",
-    jsonFormat: 'Return JSON: {"passed": bool, "confidence": {"<id>": 0..1}, "critique": "actionable notes (empty if passed)"}.',
+    instruction:
+      "You are a professional {sourceLang}->{targetLang} translation reviewer.",
+    judgment:
+      "Judge the translations for accuracy, fluency, terminology, and tone, considering all segments together.",
+    jsonFormat:
+      'Return JSON: {"passed": bool, "confidence": {"<id>": 0..1}, "critique": "actionable notes (empty if passed)"}.',
     contextLabel: "Context:",
     pairsHeader: "Source & translation pairs:",
   },
   backTranslation: {
-    instruction: "Translate the following from {targetLang} back to {sourceLang}.",
-    jsonFormat: 'Return JSON: {"translations": {"<id>": "<back-translation>"}}.',
+    instruction:
+      "Translate the following from {targetLang} back to {sourceLang}.",
+    jsonFormat:
+      'Return JSON: {"translations": {"<id>": "<back-translation>"}}.',
   },
 };
 
 function fill(s: string, group: AssembledGroup): string {
-  return s.replace(/\{sourceLang\}/g, group.sourceLang).replace(/\{targetLang\}/g, group.targetLang);
+  return s
+    .replace(/\{sourceLang\}/g, group.sourceLang)
+    .replace(/\{targetLang\}/g, group.targetLang);
 }
 
 export interface TranslatorPromptExtras {
@@ -243,7 +270,7 @@ export interface TranslatorPromptExtras {
 export function buildTranslatorPrompt(
   group: AssembledGroup,
   extras: TranslatorPromptExtras,
-  templates: PromptTemplates = DEFAULT_TEMPLATES
+  templates: PromptTemplates = DEFAULT_TEMPLATES,
 ): string {
   const t = templates.translator;
   const lines: string[] = [];
@@ -253,7 +280,11 @@ export function buildTranslatorPrompt(
   if (group.glossary.length) {
     lines.push(`\n${t.glossaryHeader}`);
     for (const g of group.glossary) {
-      lines.push(g.target ? `- Always translate "${g.source}" as "${g.target}".` : `- Keep "${g.source}" verbatim (do not translate).`);
+      lines.push(
+        g.target
+          ? `- Always translate "${g.source}" as "${g.target}".`
+          : `- Keep "${g.source}" verbatim (do not translate).`,
+      );
     }
   }
   lines.push(`\n${t.segmentsHeader}`);
@@ -264,7 +295,8 @@ export function buildTranslatorPrompt(
   }
   if (extras.suggestions && Object.keys(extras.suggestions).length) {
     lines.push(`\n${t.suggestionsHeader}`);
-    for (const [id, sug] of Object.entries(extras.suggestions)) lines.push(`- id="${id}": ${sug}`);
+    for (const [id, sug] of Object.entries(extras.suggestions))
+      lines.push(`- id="${id}": ${sug}`);
   }
   if (extras.gateViolations?.length) {
     lines.push(`\n${t.gateViolationsHeader}`);
@@ -277,7 +309,7 @@ export function buildTranslatorPrompt(
 export function buildReviewerPrompt(
   group: AssembledGroup,
   draft: Record<string, string>,
-  templates: PromptTemplates = DEFAULT_TEMPLATES
+  templates: PromptTemplates = DEFAULT_TEMPLATES,
 ): string {
   const t = templates.reviewer;
   const lines: string[] = [];
@@ -287,7 +319,9 @@ export function buildReviewerPrompt(
   if (group.context) lines.push(`\n${t.contextLabel}\n${group.context}`);
   lines.push(`\n${t.pairsHeader}`);
   for (const s of group.segments) {
-    lines.push(`- id="${s.id}": SOURCE: ${s.text}  | TARGET: ${draft[s.id] ?? "(missing)"}`);
+    lines.push(
+      `- id="${s.id}": SOURCE: ${s.text}  | TARGET: ${draft[s.id] ?? "(missing)"}`,
+    );
   }
   return lines.join("\n");
 }
@@ -295,13 +329,14 @@ export function buildReviewerPrompt(
 export function buildBackTranslationPrompt(
   group: AssembledGroup,
   draft: Record<string, string>,
-  templates: PromptTemplates = DEFAULT_TEMPLATES
+  templates: PromptTemplates = DEFAULT_TEMPLATES,
 ): string {
   const t = templates.backTranslation;
   const lines: string[] = [];
   lines.push(fill(t.instruction, group));
   lines.push(fill(t.jsonFormat, group));
-  for (const s of group.segments) lines.push(`- id="${s.id}": ${draft[s.id] ?? ""}`);
+  for (const s of group.segments)
+    lines.push(`- id="${s.id}": ${draft[s.id] ?? ""}`);
   return lines.join("\n");
 }
 ```
@@ -332,6 +367,7 @@ git commit -m "feat(core): overridable prompt templates with byte-identical defa
 ## Task 2: Core — thread `promptTemplates` through config and group-loop
 
 **Files:**
+
 - Modify: `packages/core/src/schemas/config.ts`
 - Modify: `packages/core/src/orchestrator/group-loop.ts`
 - Test: `packages/core/src/orchestrator/group-loop.test.ts` (add one test)
@@ -347,13 +383,24 @@ it("passes promptTemplates through to the translator prompt", async () => {
     reviewer: [{ passed: true, confidence: { title: 0.9 }, critique: "" }],
   });
   const cfg = resolveConfig({
-    models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } },
+    models: {
+      translator: { provider: "mock", model: "m" },
+      reviewer: { provider: "mock", model: "m" },
+    },
     promptTemplates: {
       ...DEFAULT_TEMPLATES,
-      translator: { ...DEFAULT_TEMPLATES.translator, instruction: "SENTINEL {targetLang}" },
+      translator: {
+        ...DEFAULT_TEMPLATES.translator,
+        instruction: "SENTINEL {targetLang}",
+      },
     },
   });
-  await runGroupLoop(group, { provider, tm, config: cfg, cost: new CostTracker() });
+  await runGroupLoop(group, {
+    provider,
+    tm,
+    config: cfg,
+    cost: new CostTracker(),
+  });
   const translatorCall = provider.calls.find((c) => c.role === "translator");
   expect(translatorCall?.prompt).toContain("SENTINEL ja");
 });
@@ -408,36 +455,56 @@ In `packages/core/src/orchestrator/group-loop.ts`:
 1. Update the import line to also bring in the type:
 
 ```ts
-import { buildTranslatorPrompt, buildReviewerPrompt, buildBackTranslationPrompt, type PromptTemplates } from "./prompts.js";
+import {
+  buildTranslatorPrompt,
+  buildReviewerPrompt,
+  buildBackTranslationPrompt,
+  type PromptTemplates,
+} from "./prompts.js";
 ```
 
 2. Near the top of `runGroupLoop`, after `const ns = config.tm.namespace;`, add:
 
 ```ts
-  const templates = config.promptTemplates as PromptTemplates | undefined;
+const templates = config.promptTemplates as PromptTemplates | undefined;
 ```
 
 3. Pass `templates` as the trailing arg to every prompt builder call. There are four call sites:
 
 - The main draft prompt:
+
 ```ts
-    const prompt = buildTranslatorPrompt(llmGroup, {
-      critique: iteration > 1 ? critique : undefined,
-      gateViolations: iteration > 1 ? gateMsgs : undefined,
-      suggestions,
-    }, templates);
+const prompt = buildTranslatorPrompt(
+  llmGroup,
+  {
+    critique: iteration > 1 ? critique : undefined,
+    gateViolations: iteration > 1 ? gateMsgs : undefined,
+    suggestions,
+  },
+  templates,
+);
 ```
+
 - The reviewer prompt:
+
 ```ts
         prompt: buildReviewerPrompt(llmGroup, draft, templates), schema: ReviewSchema,
 ```
+
 - The back-translation prompt:
+
 ```ts
       prompt: buildBackTranslationPrompt(llmGroup, draft, templates),
 ```
+
 - The back-translation revise prompt:
+
 ```ts
-      const prompt = buildTranslatorPrompt(llmGroup, { critique, suggestions }, templates);
+const prompt = buildTranslatorPrompt(
+  llmGroup,
+  { critique, suggestions },
+  templates,
+);
 ```
 
 (When `templates` is `undefined`, each builder falls back to `DEFAULT_TEMPLATES` — identical behavior to today.)
@@ -464,6 +531,7 @@ git commit -m "feat(core): thread optional promptTemplates through translate con
 ## Task 3: Autotune — shared types & pricing
 
 **Files:**
+
 - Create: `packages/autotune/src/types.ts`
 - Create: `packages/autotune/src/pricing.ts`
 - Test: `packages/autotune/src/pricing.test.ts`
@@ -484,14 +552,14 @@ export interface Candidate {
 
 /** Metrics gathered by evaluating a Candidate on a record sample. */
 export interface CandidateResult {
-  quality: number;        // mean judge score 0..100
-  qualityMin: number;     // worst per-segment judge score 0..100
-  estUsd: number;         // computed from token counts via Pricing
-  gatePassRate: number;   // 0..1 fraction of segments with no gate warnings
+  quality: number; // mean judge score 0..100
+  qualityMin: number; // worst per-segment judge score 0..100
+  estUsd: number; // computed from token counts via Pricing
+  gatePassRate: number; // 0..1 fraction of segments with no gate warnings
   inputTokens: number;
   outputTokens: number;
-  scored: number;         // number of segments successfully judged
-  unscoreable: boolean;   // true if too many judge failures -> reject
+  scored: number; // number of segments successfully judged
+  unscoreable: boolean; // true if too many judge failures -> reject
   /** Aggregated judge critiques, fed back to the proposer as the gradient. */
   critiques: string[];
 }
@@ -500,8 +568,8 @@ export interface CandidateResult {
 export type Pricing = Record<string, { in: number; out: number }>;
 
 export interface Objective {
-  floor: number;          // minimum acceptable quality (e.g. 85)
-  epsilon: number;        // cost delta below this counts as "not better"
+  floor: number; // minimum acceptable quality (e.g. 85)
+  epsilon: number; // cost delta below this counts as "not better"
 }
 ```
 
@@ -516,12 +584,22 @@ import { estimateUsd, DEFAULT_PRICING } from "./pricing.js";
 describe("estimateUsd", () => {
   it("computes cost from token counts for a known model", () => {
     // gpt-4o-mini: 0.15/1M in, 0.6/1M out
-    const usd = estimateUsd("gpt-4o-mini", 1_000_000, 1_000_000, DEFAULT_PRICING);
+    const usd = estimateUsd(
+      "gpt-4o-mini",
+      1_000_000,
+      1_000_000,
+      DEFAULT_PRICING,
+    );
     expect(usd).toBeCloseTo(0.75, 5);
   });
 
   it("falls back to a default price for an unknown model", () => {
-    const usd = estimateUsd("some-unknown-model", 1_000_000, 0, DEFAULT_PRICING);
+    const usd = estimateUsd(
+      "some-unknown-model",
+      1_000_000,
+      0,
+      DEFAULT_PRICING,
+    );
     expect(usd).toBeGreaterThan(0);
   });
 });
@@ -552,7 +630,7 @@ export function estimateUsd(
   model: string,
   inputTokens: number,
   outputTokens: number,
-  pricing: Pricing = DEFAULT_PRICING
+  pricing: Pricing = DEFAULT_PRICING,
 ): number {
   const p = pricing[model] ?? FALLBACK;
   return (inputTokens / 1e6) * p.in + (outputTokens / 1e6) * p.out;
@@ -576,6 +654,7 @@ git commit -m "feat(autotune): shared types and token->USD pricing"
 ## Task 4: Autotune — objective / selector
 
 **Files:**
+
 - Create: `packages/autotune/src/objective.ts`
 - Test: `packages/autotune/src/objective.test.ts`
 
@@ -592,32 +671,39 @@ const obj: Objective = { floor: 85, epsilon: 0.0001 };
 
 function r(quality: number, estUsd: number): CandidateResult {
   return {
-    quality, qualityMin: quality, estUsd, gatePassRate: 1, inputTokens: 0,
-    outputTokens: 0, scored: 10, unscoreable: false, critiques: [],
+    quality,
+    qualityMin: quality,
+    estUsd,
+    gatePassRate: 1,
+    inputTokens: 0,
+    outputTokens: 0,
+    scored: 10,
+    unscoreable: false,
+    critiques: [],
   };
 }
 
 describe("isBetter", () => {
   it("a candidate below the floor never beats the best, even if cheaper", () => {
-    expect(isBetter(r(80, 0.10), r(90, 0.50), obj)).toBe(false);
+    expect(isBetter(r(80, 0.1), r(90, 0.5), obj)).toBe(false);
   });
 
   it("a candidate clearing the floor beats a best that is below the floor", () => {
-    expect(isBetter(r(86, 0.50), r(80, 0.10), obj)).toBe(true);
+    expect(isBetter(r(86, 0.5), r(80, 0.1), obj)).toBe(true);
   });
 
   it("when both clear the floor, the cheaper one wins", () => {
-    expect(isBetter(r(90, 0.20), r(88, 0.50), obj)).toBe(true);
-    expect(isBetter(r(90, 0.60), r(88, 0.50), obj)).toBe(false);
+    expect(isBetter(r(90, 0.2), r(88, 0.5), obj)).toBe(true);
+    expect(isBetter(r(90, 0.6), r(88, 0.5), obj)).toBe(false);
   });
 
   it("a cost delta within epsilon does not count as better", () => {
-    expect(isBetter(r(90, 0.50000), r(90, 0.50005), obj)).toBe(false);
+    expect(isBetter(r(90, 0.5), r(90, 0.50005), obj)).toBe(false);
   });
 
   it("an unscoreable candidate is never better", () => {
     const bad = { ...r(99, 0.01), unscoreable: true };
-    expect(isBetter(bad, r(86, 0.50), obj)).toBe(false);
+    expect(isBetter(bad, r(86, 0.5), obj)).toBe(false);
   });
 });
 ```
@@ -642,7 +728,11 @@ import type { CandidateResult, Objective } from "./types.js";
  * - If candidate clears floor and best does NOT, candidate is better.
  * - If both clear floor, cheaper wins (by > epsilon).
  */
-export function isBetter(candidate: CandidateResult, best: CandidateResult, obj: Objective): boolean {
+export function isBetter(
+  candidate: CandidateResult,
+  best: CandidateResult,
+  obj: Objective,
+): boolean {
   if (candidate.unscoreable) return false;
   const candPasses = candidate.quality >= obj.floor;
   const bestPasses = !best.unscoreable && best.quality >= obj.floor;
@@ -672,6 +762,7 @@ git commit -m "feat(autotune): lexicographic quality-floor then cost objective"
 ## Task 5: Autotune — gold set loader & deterministic sampler
 
 **Files:**
+
 - Create: `packages/autotune/src/gold.ts`
 - Test: `packages/autotune/src/gold.test.ts`
 
@@ -712,7 +803,9 @@ describe("sampleRecords", () => {
     const a = sampleRecords(makeGold(50), 5, 1);
     const b = sampleRecords(makeGold(50), 5, 2);
     // not a hard guarantee, but for 50-choose-5 the chance of identical order is negligible
-    expect(a.map((r) => r.document.id)).not.toEqual(b.map((r) => r.document.id));
+    expect(a.map((r) => r.document.id)).not.toEqual(
+      b.map((r) => r.document.id),
+    );
   });
 
   it("returns all records when n >= length", () => {
@@ -746,7 +839,9 @@ export const MIN_GOLD = 3;
 /** Load every *.json gold record from a directory. */
 export function loadGold(dir: string): GoldRecord[] {
   const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
-  return files.map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as GoldRecord);
+  return files.map(
+    (f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as GoldRecord,
+  );
 }
 
 /** Deterministic PRNG (mulberry32) so a seed always yields the same sample. */
@@ -762,7 +857,11 @@ function mulberry32(seed: number): () => number {
 }
 
 /** Deterministic seeded subset of `records` (seeded Fisher-Yates, take first n). */
-export function sampleRecords(records: GoldRecord[], n: number, seed: number): GoldRecord[] {
+export function sampleRecords(
+  records: GoldRecord[],
+  n: number,
+  seed: number,
+): GoldRecord[] {
   if (n >= records.length) return [...records];
   const rng = mulberry32(seed);
   const arr = [...records];
@@ -793,6 +892,7 @@ git commit -m "feat(autotune): gold loader and deterministic seeded sampler"
 ## Task 6: Autotune — judge
 
 **Files:**
+
 - Create: `packages/autotune/src/judge.ts`
 - Test: `packages/autotune/src/judge.test.ts`
 
@@ -812,7 +912,9 @@ import { scoreTranslation, aggregateQuality, JudgeSchema } from "./judge.js";
 describe("JudgeSchema", () => {
   it("accepts a well-formed verdict", () => {
     const ok = JudgeSchema.safeParse({
-      score: 90, dims: { adequacy: 90, fluency: 88, terminology: 92, tone: 90 }, critique: "",
+      score: 90,
+      dims: { adequacy: 90, fluency: 88, terminology: 92, tone: 90 },
+      critique: "",
     });
     expect(ok.success).toBe(true);
   });
@@ -821,11 +923,17 @@ describe("JudgeSchema", () => {
 describe("scoreTranslation", () => {
   it("returns the judged score and critique", async () => {
     const provider = new MockProvider({
-      reviewer: [{ score: 87, dims: { adequacy: 88, fluency: 86, terminology: 88, tone: 86 }, critique: "slightly stiff" }],
+      reviewer: [
+        {
+          score: 87,
+          dims: { adequacy: 88, fluency: 86, terminology: 88, tone: 86 },
+          critique: "slightly stiff",
+        },
+      ],
     });
     const out = await scoreTranslation(
       { source: "Welcome", target: "ようこそ", lang: "ja", id: "t" },
-      { provider, model: "gpt-4o" }
+      { provider, model: "gpt-4o" },
     );
     expect(out.score).toBe(87);
     expect(out.critique).toBe("slightly stiff");
@@ -835,8 +943,16 @@ describe("scoreTranslation", () => {
 describe("aggregateQuality", () => {
   it("computes mean, min, and collects critiques", () => {
     const agg = aggregateQuality([
-      { score: 90, dims: { adequacy: 90, fluency: 90, terminology: 90, tone: 90 }, critique: "" },
-      { score: 80, dims: { adequacy: 80, fluency: 80, terminology: 80, tone: 80 }, critique: "awkward" },
+      {
+        score: 90,
+        dims: { adequacy: 90, fluency: 90, terminology: 90, tone: 90 },
+        critique: "",
+      },
+      {
+        score: 80,
+        dims: { adequacy: 80, fluency: 80, terminology: 80, tone: 80 },
+        critique: "awkward",
+      },
     ]);
     expect(agg.quality).toBeCloseTo(85, 5);
     expect(agg.qualityMin).toBe(80);
@@ -897,7 +1013,10 @@ export function buildJudgePrompt(input: JudgeInput): string {
 }
 
 /** Score one source/target pair. The judge model is fixed by the caller. */
-export async function scoreTranslation(input: JudgeInput, deps: JudgeDeps): Promise<JudgeVerdict> {
+export async function scoreTranslation(
+  input: JudgeInput,
+  deps: JudgeDeps,
+): Promise<JudgeVerdict> {
   const res = await deps.provider.complete({
     role: "reviewer",
     system: "You are a strict translation quality judge.",
@@ -910,19 +1029,22 @@ export async function scoreTranslation(input: JudgeInput, deps: JudgeDeps): Prom
 }
 
 export interface QualityAggregate {
-  quality: number;     // mean
-  qualityMin: number;  // worst
+  quality: number; // mean
+  qualityMin: number; // worst
   critiques: string[]; // non-empty critiques only
 }
 
 export function aggregateQuality(verdicts: JudgeVerdict[]): QualityAggregate {
-  if (verdicts.length === 0) return { quality: 0, qualityMin: 0, critiques: [] };
+  if (verdicts.length === 0)
+    return { quality: 0, qualityMin: 0, critiques: [] };
   const scores = verdicts.map((v) => v.score);
   const sum = scores.reduce((a, b) => a + b, 0);
   return {
     quality: sum / verdicts.length,
     qualityMin: Math.min(...scores),
-    critiques: verdicts.map((v) => v.critique).filter((c) => c.trim().length > 0),
+    critiques: verdicts
+      .map((v) => v.critique)
+      .filter((c) => c.trim().length > 0),
   };
 }
 ```
@@ -944,6 +1066,7 @@ git commit -m "feat(autotune): pinned LLM-as-judge with per-dimension scoring"
 ## Task 7: Autotune — candidate runner
 
 **Files:**
+
 - Create: `packages/autotune/src/runner.ts`
 - Test: `packages/autotune/src/runner.test.ts`
 
@@ -970,19 +1093,30 @@ import type { GoldRecord } from "./gold.js";
 //   lookupExact -> Promise<TMEntry | null>, lookupFuzzy -> Promise<TMMatch[]>,
 //   upsert -> Promise<void>, invalidate(filter) -> Promise<void>.
 const noopTm: TranslationMemory = {
-  async lookupExact() { return null; },
-  async lookupFuzzy() { return []; },
+  async lookupExact() {
+    return null;
+  },
+  async lookupFuzzy() {
+    return [];
+  },
   async upsert() {},
   async invalidate() {},
 };
 
 const gold: GoldRecord[] = [
-  { sourceLang: "en", targetLangs: ["ja"], document: { id: "d1", segments: [{ id: "t", text: "Welcome" }] } },
+  {
+    sourceLang: "en",
+    targetLangs: ["ja"],
+    document: { id: "d1", segments: [{ id: "t", text: "Welcome" }] },
+  },
 ];
 
 const baseCandidate = {
   config: {
-    models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } },
+    models: {
+      translator: { provider: "mock", model: "m" },
+      reviewer: { provider: "mock", model: "m" },
+    },
   },
 };
 
@@ -992,12 +1126,19 @@ describe("runCandidate", () => {
     const provider = new MockProvider({
       translator: [{ translations: { t: "ようこそ" } }],
       reviewer: [
-        { passed: true, confidence: { t: 0.9 }, critique: "" },                       // engine reviewer
-        { score: 88, dims: { adequacy: 88, fluency: 88, terminology: 88, tone: 88 }, critique: "" }, // judge
+        { passed: true, confidence: { t: 0.9 }, critique: "" }, // engine reviewer
+        {
+          score: 88,
+          dims: { adequacy: 88, fluency: 88, terminology: 88, tone: 88 },
+          critique: "",
+        }, // judge
       ],
     });
     const result = await runCandidate(baseCandidate, gold, {
-      provider, tm: noopTm, judgeModel: "gpt-4o", translatorModelForPricing: "gpt-4o-mini",
+      provider,
+      tm: noopTm,
+      judgeModel: "gpt-4o",
+      translatorModelForPricing: "gpt-4o-mini",
     });
     expect(result.quality).toBeCloseTo(88, 5);
     expect(result.scored).toBe(1);
@@ -1015,7 +1156,10 @@ describe("runCandidate", () => {
       ],
     });
     const result = await runCandidate(baseCandidate, gold, {
-      provider, tm: noopTm, judgeModel: "gpt-4o", translatorModelForPricing: "gpt-4o-mini",
+      provider,
+      tm: noopTm,
+      judgeModel: "gpt-4o",
+      translatorModelForPricing: "gpt-4o-mini",
     });
     expect(result.unscoreable).toBe(true);
   });
@@ -1031,10 +1175,18 @@ Expected: FAIL — `./runner.js` not found.
 
 ```ts
 import { translate } from "@yaku/core";
-import type { LLMProvider, TranslationMemory, PromptTemplates } from "@yaku/core";
+import type {
+  LLMProvider,
+  TranslationMemory,
+  PromptTemplates,
+} from "@yaku/core";
 import type { Candidate, CandidateResult, Pricing } from "./types.js";
 import type { GoldRecord } from "./gold.js";
-import { scoreTranslation, aggregateQuality, type JudgeVerdict } from "./judge.js";
+import {
+  scoreTranslation,
+  aggregateQuality,
+  type JudgeVerdict,
+} from "./judge.js";
 import { estimateUsd, DEFAULT_PRICING } from "./pricing.js";
 
 export interface RunnerDeps {
@@ -1061,7 +1213,7 @@ function buildConfig(candidate: Candidate): Record<string, unknown> {
 export async function runCandidate(
   candidate: Candidate,
   records: GoldRecord[],
-  deps: RunnerDeps
+  deps: RunnerDeps,
 ): Promise<CandidateResult> {
   const pricing = deps.pricing ?? DEFAULT_PRICING;
   const maxFail = deps.maxJudgeFailFraction ?? 0.5;
@@ -1083,7 +1235,9 @@ export async function runCandidate(
       outputTokens += lr.summary.cost.outputTokens;
 
       // Map source text by id for judging.
-      const sourceById = new Map(record.document.segments.map((s) => [s.id, s.text]));
+      const sourceById = new Map(
+        record.document.segments.map((s) => [s.id, s.text]),
+      );
 
       for (const seg of lr.segments) {
         if (seg.status === "skipped") continue;
@@ -1092,15 +1246,24 @@ export async function runCandidate(
 
         if (seg.status === "failed" || !seg.translatedText) {
           // a failed segment counts as a zero-quality judged segment
-          verdicts.push({ score: 0, dims: { adequacy: 0, fluency: 0, terminology: 0, tone: 0 }, critique: "segment failed to translate" });
+          verdicts.push({
+            score: 0,
+            dims: { adequacy: 0, fluency: 0, terminology: 0, tone: 0 },
+            critique: "segment failed to translate",
+          });
           continue;
         }
 
         judgeAttempts++;
         try {
           const v = await scoreTranslation(
-            { source: sourceById.get(seg.id) ?? "", target: seg.translatedText, lang: lr.targetLang, id: seg.id },
-            { provider: deps.provider, model: deps.judgeModel }
+            {
+              source: sourceById.get(seg.id) ?? "",
+              target: seg.translatedText,
+              lang: lr.targetLang,
+              id: seg.id,
+            },
+            { provider: deps.provider, model: deps.judgeModel },
           );
           verdicts.push(v);
         } catch {
@@ -1114,7 +1277,12 @@ export async function runCandidate(
     judgeAttempts > 0 && judgeFailures / judgeAttempts > maxFail;
 
   const agg = aggregateQuality(verdicts);
-  const estUsd = estimateUsd(deps.translatorModelForPricing, inputTokens, outputTokens, pricing);
+  const estUsd = estimateUsd(
+    deps.translatorModelForPricing,
+    inputTokens,
+    outputTokens,
+    pricing,
+  );
 
   return {
     quality: unscoreable ? 0 : agg.quality,
@@ -1147,6 +1315,7 @@ git commit -m "feat(autotune): candidate runner (translate + judge + cost + gate
 ## Task 8: Autotune — proposer with validation
 
 **Files:**
+
 - Create: `packages/autotune/src/proposer.ts`
 - Test: `packages/autotune/src/proposer.test.ts`
 
@@ -1167,7 +1336,9 @@ import { validateCandidate, propose, ProposalSchema } from "./proposer.js";
 
 describe("validateCandidate", () => {
   it("accepts an allowed config knob change", () => {
-    const v = validateCandidate({ config: { maxIterations: 2, reviewer: { enabled: false } } });
+    const v = validateCandidate({
+      config: { maxIterations: 2, reviewer: { enabled: false } },
+    });
     expect(v.ok).toBe(true);
   });
 
@@ -1186,7 +1357,10 @@ describe("validateCandidate", () => {
       config: {},
       promptTemplates: {
         ...DEFAULT_TEMPLATES,
-        translator: { ...DEFAULT_TEMPLATES.translator, jsonFormat: "Just answer in prose." },
+        translator: {
+          ...DEFAULT_TEMPLATES.translator,
+          jsonFormat: "Just answer in prose.",
+        },
       },
     });
     expect(v.ok).toBe(false);
@@ -1197,7 +1371,10 @@ describe("validateCandidate", () => {
       config: {},
       promptTemplates: {
         ...DEFAULT_TEMPLATES,
-        reviewer: { ...DEFAULT_TEMPLATES.reviewer, jsonFormat: "Say yes or no." },
+        reviewer: {
+          ...DEFAULT_TEMPLATES.reviewer,
+          jsonFormat: "Say yes or no.",
+        },
       },
     });
     expect(v.ok).toBe(false);
@@ -1207,12 +1384,24 @@ describe("validateCandidate", () => {
 describe("propose", () => {
   it("returns a validated candidate from the LLM", async () => {
     const provider = new MockProvider({
-      translator: [{ config: { maxIterations: 2 }, rationale: "fewer iters to cut cost" }],
+      translator: [
+        { config: { maxIterations: 2 }, rationale: "fewer iters to cut cost" },
+      ],
     });
     const out = await propose(
       { config: { maxIterations: 3 } },
-      { quality: 90, qualityMin: 88, estUsd: 0.5, gatePassRate: 1, inputTokens: 0, outputTokens: 0, scored: 5, unscoreable: false, critiques: [] },
-      { provider, model: "gpt-4o", maxRetries: 3 }
+      {
+        quality: 90,
+        qualityMin: 88,
+        estUsd: 0.5,
+        gatePassRate: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        scored: 5,
+        unscoreable: false,
+        critiques: [],
+      },
+      { provider, model: "gpt-4o", maxRetries: 3 },
     );
     expect(out?.config.maxIterations).toBe(2);
     expect(out?.rationale).toContain("cut cost");
@@ -1221,14 +1410,24 @@ describe("propose", () => {
   it("retries on an invalid proposal then succeeds", async () => {
     const provider = new MockProvider({
       translator: [
-        { config: { maxIterations: 99 }, rationale: "bad" },        // invalid -> rejected
-        { config: { maxIterations: 2 }, rationale: "good" },        // valid
+        { config: { maxIterations: 99 }, rationale: "bad" }, // invalid -> rejected
+        { config: { maxIterations: 2 }, rationale: "good" }, // valid
       ],
     });
     const out = await propose(
       { config: { maxIterations: 3 } },
-      { quality: 90, qualityMin: 88, estUsd: 0.5, gatePassRate: 1, inputTokens: 0, outputTokens: 0, scored: 5, unscoreable: false, critiques: [] },
-      { provider, model: "gpt-4o", maxRetries: 3 }
+      {
+        quality: 90,
+        qualityMin: 88,
+        estUsd: 0.5,
+        gatePassRate: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        scored: 5,
+        unscoreable: false,
+        critiques: [],
+      },
+      { provider, model: "gpt-4o", maxRetries: 3 },
     );
     expect(out?.config.maxIterations).toBe(2);
   });
@@ -1242,8 +1441,18 @@ describe("propose", () => {
     });
     const out = await propose(
       { config: {} },
-      { quality: 90, qualityMin: 88, estUsd: 0.5, gatePassRate: 1, inputTokens: 0, outputTokens: 0, scored: 5, unscoreable: false, critiques: [] },
-      { provider, model: "gpt-4o", maxRetries: 2 }
+      {
+        quality: 90,
+        qualityMin: 88,
+        estUsd: 0.5,
+        gatePassRate: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        scored: 5,
+        unscoreable: false,
+        critiques: [],
+      },
+      { provider, model: "gpt-4o", maxRetries: 2 },
     );
     expect(out).toBeNull();
   });
@@ -1275,7 +1484,13 @@ export const ProposalSchema = z
 export type Proposal = z.infer<typeof ProposalSchema>;
 
 /** Config keys the optimizer is allowed to touch (the bounded search space). */
-const ALLOWED_CONFIG_KEYS = new Set(["models", "maxIterations", "reviewer", "tm", "concurrency"]);
+const ALLOWED_CONFIG_KEYS = new Set([
+  "models",
+  "maxIterations",
+  "reviewer",
+  "tm",
+  "concurrency",
+]);
 
 const MAX_ITERATIONS_RANGE: [number, number] = [1, 6];
 const CONCURRENCY_RANGE: [number, number] = [1, 32];
@@ -1296,29 +1511,52 @@ export function validateCandidate(candidate: Candidate): ValidationResult {
   // 2. numeric knob ranges
   const maxIter = candidate.config.maxIterations;
   if (maxIter !== undefined) {
-    if (typeof maxIter !== "number" || maxIter < MAX_ITERATIONS_RANGE[0] || maxIter > MAX_ITERATIONS_RANGE[1]) {
-      return { ok: false, reason: `maxIterations out of range ${MAX_ITERATIONS_RANGE.join("-")}` };
+    if (
+      typeof maxIter !== "number" ||
+      maxIter < MAX_ITERATIONS_RANGE[0] ||
+      maxIter > MAX_ITERATIONS_RANGE[1]
+    ) {
+      return {
+        ok: false,
+        reason: `maxIterations out of range ${MAX_ITERATIONS_RANGE.join("-")}`,
+      };
     }
   }
   const concurrency = candidate.config.concurrency;
   if (concurrency !== undefined) {
-    if (typeof concurrency !== "number" || concurrency < CONCURRENCY_RANGE[0] || concurrency > CONCURRENCY_RANGE[1]) {
-      return { ok: false, reason: `concurrency out of range ${CONCURRENCY_RANGE.join("-")}` };
+    if (
+      typeof concurrency !== "number" ||
+      concurrency < CONCURRENCY_RANGE[0] ||
+      concurrency > CONCURRENCY_RANGE[1]
+    ) {
+      return {
+        ok: false,
+        reason: `concurrency out of range ${CONCURRENCY_RANGE.join("-")}`,
+      };
     }
   }
 
   // 3. prompt template JSON-contract guard
   const pt = candidate.promptTemplates as
-    | { translator?: { jsonFormat?: string }; reviewer?: { jsonFormat?: string } }
+    | {
+        translator?: { jsonFormat?: string };
+        reviewer?: { jsonFormat?: string };
+      }
     | undefined;
   if (pt) {
     const tj = pt.translator?.jsonFormat;
     if (tj !== undefined && !tj.includes('{"translations"')) {
-      return { ok: false, reason: 'translator.jsonFormat must keep the {"translations" contract' };
+      return {
+        ok: false,
+        reason: 'translator.jsonFormat must keep the {"translations" contract',
+      };
     }
     const rj = pt.reviewer?.jsonFormat;
     if (rj !== undefined && !rj.includes('{"passed"')) {
-      return { ok: false, reason: 'reviewer.jsonFormat must keep the {"passed" contract' };
+      return {
+        ok: false,
+        reason: 'reviewer.jsonFormat must keep the {"passed" contract',
+      };
     }
   }
 
@@ -1331,20 +1569,37 @@ export interface ProposeDeps {
   maxRetries: number;
 }
 
-export function buildProposerPrompt(best: Candidate, metrics: CandidateResult, rejection?: string): string {
+export function buildProposerPrompt(
+  best: Candidate,
+  metrics: CandidateResult,
+  rejection?: string,
+): string {
   const lines: string[] = [];
-  lines.push(`You are optimizing a translation pipeline. Propose ONE change to improve quality and/or reduce cost.`);
-  lines.push(`Allowed config keys: models, maxIterations (1-6), reviewer {enabled}, tm, concurrency (1-32).`);
-  lines.push(`You may also rewrite prompt template instruction text, but you MUST keep the JSON contract lines intact (translator must keep {"translations" and reviewer must keep {"passed").`);
-  lines.push(`Return JSON: {"config": {<partial config>}, "promptTemplates": <optional full PromptTemplates>, "rationale": "<one line>"}.`);
+  lines.push(
+    `You are optimizing a translation pipeline. Propose ONE change to improve quality and/or reduce cost.`,
+  );
+  lines.push(
+    `Allowed config keys: models, maxIterations (1-6), reviewer {enabled}, tm, concurrency (1-32).`,
+  );
+  lines.push(
+    `You may also rewrite prompt template instruction text, but you MUST keep the JSON contract lines intact (translator must keep {"translations" and reviewer must keep {"passed").`,
+  );
+  lines.push(
+    `Return JSON: {"config": {<partial config>}, "promptTemplates": <optional full PromptTemplates>, "rationale": "<one line>"}.`,
+  );
   lines.push(``);
   lines.push(`Current best config: ${JSON.stringify(best.config)}`);
-  lines.push(`Current metrics: quality=${metrics.quality.toFixed(1)} (min ${metrics.qualityMin.toFixed(1)}), estUsd=${metrics.estUsd.toFixed(4)}, gatePassRate=${metrics.gatePassRate.toFixed(2)}`);
+  lines.push(
+    `Current metrics: quality=${metrics.quality.toFixed(1)} (min ${metrics.qualityMin.toFixed(1)}), estUsd=${metrics.estUsd.toFixed(4)}, gatePassRate=${metrics.gatePassRate.toFixed(2)}`,
+  );
   if (metrics.critiques.length) {
     lines.push(`Judge critiques (use these to guide prompt/quality changes):`);
     for (const c of metrics.critiques.slice(0, 10)) lines.push(`- ${c}`);
   }
-  if (rejection) lines.push(`\nYour previous proposal was rejected: ${rejection}. Propose a different, valid change.`);
+  if (rejection)
+    lines.push(
+      `\nYour previous proposal was rejected: ${rejection}. Propose a different, valid change.`,
+    );
   return lines.join("\n");
 }
 
@@ -1352,7 +1607,7 @@ export function buildProposerPrompt(best: Candidate, metrics: CandidateResult, r
 export async function propose(
   best: Candidate,
   metrics: CandidateResult,
-  deps: ProposeDeps
+  deps: ProposeDeps,
 ): Promise<Candidate | null> {
   let rejection: string | undefined;
   for (let attempt = 0; attempt < deps.maxRetries; attempt++) {
@@ -1394,6 +1649,7 @@ git commit -m "feat(autotune): LLM proposer with bounded search-space validation
 ## Task 9: Autotune — profile store & ledger
 
 **Files:**
+
 - Create: `packages/autotune/src/profile.ts`
 - Test: `packages/autotune/src/profile.test.ts`
 
@@ -1410,11 +1666,21 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeProfile, readActiveProfile, setActive, appendLedger, nextVersion } from "./profile.js";
+import {
+  writeProfile,
+  readActiveProfile,
+  setActive,
+  appendLedger,
+  nextVersion,
+} from "./profile.js";
 
 let dir: string;
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "autotune-")); });
-afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "autotune-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const sampleProfile = {
   name: "activities",
@@ -1423,7 +1689,14 @@ const sampleProfile = {
   parentVersion: null,
   config: { maxIterations: 3 },
   promptTemplates: undefined,
-  provenance: { runId: "run-1", goldSet: "activities", sample: 6, langs: ["ja"], judgeModel: "gpt-4o", objective: { floor: 85 } },
+  provenance: {
+    runId: "run-1",
+    goldSet: "activities",
+    sample: 6,
+    langs: ["ja"],
+    judgeModel: "gpt-4o",
+    objective: { floor: 85 },
+  },
   metrics: { quality: 89, estUsd: 0.4, gatePassRate: 1 },
 };
 
@@ -1454,7 +1727,9 @@ describe("profile store", () => {
   it("appendLedger appends one JSON line per call", () => {
     appendLedger(dir, { runId: "r", iter: 0, decision: "baseline" });
     appendLedger(dir, { runId: "r", iter: 1, decision: "accept" });
-    const lines = readFileSync(join(dir, "ledger.jsonl"), "utf8").trim().split("\n");
+    const lines = readFileSync(join(dir, "ledger.jsonl"), "utf8")
+      .trim()
+      .split("\n");
     expect(lines).toHaveLength(2);
     expect(JSON.parse(lines[1]!).decision).toBe("accept");
   });
@@ -1470,7 +1745,14 @@ Expected: FAIL — `./profile.js` not found.
 
 ```ts
 import { z } from "zod";
-import { mkdirSync, writeFileSync, appendFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
+import {
+  mkdirSync,
+  writeFileSync,
+  appendFileSync,
+  readFileSync,
+  readdirSync,
+  existsSync,
+} from "node:fs";
 import { join } from "node:path";
 
 export const ProfileSchema = z.object({
@@ -1523,30 +1805,44 @@ export function writeProfile(baseDir: string, profile: Profile): string {
   const dir = profilesDir(baseDir);
   ensureDir(dir);
   const path = join(dir, `${profile.name}-v${profile.version}.json`);
-  if (existsSync(path)) throw new Error(`profile already exists (immutable): ${path}`);
+  if (existsSync(path))
+    throw new Error(`profile already exists (immutable): ${path}`);
   writeFileSync(path, JSON.stringify(profile, null, 2));
   return path;
 }
 
 /** Point active.json at a profile name+version. */
-export function setActive(baseDir: string, name: string, version: number): void {
+export function setActive(
+  baseDir: string,
+  name: string,
+  version: number,
+): void {
   const dir = profilesDir(baseDir);
   ensureDir(dir);
-  writeFileSync(join(dir, "active.json"), JSON.stringify({ name, version }, null, 2));
+  writeFileSync(
+    join(dir, "active.json"),
+    JSON.stringify({ name, version }, null, 2),
+  );
 }
 
 /** Read the active profile (or null if none set / missing). */
 export function readActiveProfile(baseDir: string): Profile | null {
   const activePath = join(profilesDir(baseDir), "active.json");
   if (!existsSync(activePath)) return null;
-  const { name, version } = JSON.parse(readFileSync(activePath, "utf8")) as { name: string; version: number };
+  const { name, version } = JSON.parse(readFileSync(activePath, "utf8")) as {
+    name: string;
+    version: number;
+  };
   const profilePath = join(profilesDir(baseDir), `${name}-v${version}.json`);
   if (!existsSync(profilePath)) return null;
   return ProfileSchema.parse(JSON.parse(readFileSync(profilePath, "utf8")));
 }
 
 /** Append one entry to the append-only ledger. */
-export function appendLedger(baseDir: string, entry: Record<string, unknown>): void {
+export function appendLedger(
+  baseDir: string,
+  entry: Record<string, unknown>,
+): void {
   ensureDir(baseDir);
   appendFileSync(join(baseDir, "ledger.jsonl"), JSON.stringify(entry) + "\n");
 }
@@ -1569,6 +1865,7 @@ git commit -m "feat(autotune): versioned immutable profiles + append-only ledger
 ## Task 10: Autotune — optimize orchestrator (the hill-climb loop)
 
 **Files:**
+
 - Create: `packages/autotune/src/optimize.ts`
 - Test: `packages/autotune/src/optimize.test.ts`
 
@@ -1588,22 +1885,37 @@ import { optimize } from "./optimize.js";
 import type { Candidate, CandidateResult } from "./types.js";
 
 function res(quality: number, estUsd: number): CandidateResult {
-  return { quality, qualityMin: quality, estUsd, gatePassRate: 1, inputTokens: 100, outputTokens: 100, scored: 5, unscoreable: false, critiques: [] };
+  return {
+    quality,
+    qualityMin: quality,
+    estUsd,
+    gatePassRate: 1,
+    inputTokens: 100,
+    outputTokens: 100,
+    scored: 5,
+    unscoreable: false,
+    critiques: [],
+  };
 }
 
 describe("optimize", () => {
   it("keeps a cheaper candidate that clears the floor", async () => {
-    const proposals: Candidate[] = [{ config: { maxIterations: 2 }, rationale: "cheaper" }];
+    const proposals: Candidate[] = [
+      { config: { maxIterations: 2 }, rationale: "cheaper" },
+    ];
     let i = 0;
     const out = await optimize({
       baseline: { config: { maxIterations: 3 } },
       objective: { floor: 85, epsilon: 0.0001 },
-      maxIter: 5, budgetUsd: 100, plateauK: 3,
+      maxIter: 5,
+      budgetUsd: 100,
+      plateauK: 3,
       propose: async () => proposals[i++] ?? null,
-      runCandidate: async (c) => (c.config.maxIterations === 3 ? res(90, 0.50) : res(88, 0.20)),
+      runCandidate: async (c) =>
+        c.config.maxIterations === 3 ? res(90, 0.5) : res(88, 0.2),
     });
     expect(out.best.config.maxIterations).toBe(2);
-    expect(out.bestMetrics.estUsd).toBeCloseTo(0.20, 5);
+    expect(out.bestMetrics.estUsd).toBeCloseTo(0.2, 5);
     expect(out.stopReason).toBe("plateau"); // proposer runs dry after 1 proposal
   });
 
@@ -1611,9 +1923,11 @@ describe("optimize", () => {
     const out = await optimize({
       baseline: { config: {} },
       objective: { floor: 85, epsilon: 0.0001 },
-      maxIter: 2, budgetUsd: 100, plateauK: 99,
+      maxIter: 2,
+      budgetUsd: 100,
+      plateauK: 99,
       propose: async () => ({ config: { maxIterations: 2 }, rationale: "x" }),
-      runCandidate: async () => res(90, 0.50), // never cheaper -> never accepted
+      runCandidate: async () => res(90, 0.5), // never cheaper -> never accepted
     });
     expect(out.iterations).toBe(2);
     expect(out.stopReason).toBe("max-iter");
@@ -1623,9 +1937,11 @@ describe("optimize", () => {
     const out = await optimize({
       baseline: { config: {} },
       objective: { floor: 85, epsilon: 0.0001 },
-      maxIter: 100, budgetUsd: 0.30, plateauK: 99,
+      maxIter: 100,
+      budgetUsd: 0.3,
+      plateauK: 99,
       propose: async () => ({ config: { maxIterations: 2 }, rationale: "x" }),
-      runCandidate: async () => res(90, 0.20), // each candidate costs 0.20; baseline already spent 0.20
+      runCandidate: async () => res(90, 0.2), // each candidate costs 0.20; baseline already spent 0.20
     });
     expect(out.stopReason).toBe("budget");
   });
@@ -1634,9 +1950,12 @@ describe("optimize", () => {
     const out = await optimize({
       baseline: { config: { maxIterations: 3 } },
       objective: { floor: 85, epsilon: 0.0001 },
-      maxIter: 3, budgetUsd: 100, plateauK: 2,
+      maxIter: 3,
+      budgetUsd: 100,
+      plateauK: 2,
       propose: async () => ({ config: { maxIterations: 2 }, rationale: "x" }),
-      runCandidate: async (c) => (c.config.maxIterations === 3 ? res(90, 0.20) : res(70, 0.05)),
+      runCandidate: async (c) =>
+        c.config.maxIterations === 3 ? res(90, 0.2) : res(70, 0.05),
     });
     expect(out.best.config.maxIterations).toBe(3);
     expect(out.stopReason).toBe("plateau");
@@ -1664,7 +1983,10 @@ export interface OptimizeArgs {
   budgetUsd: number;
   plateauK: number;
   /** Inject the real propose/runCandidate, or stubs in tests. */
-  propose: (best: Candidate, metrics: CandidateResult) => Promise<Candidate | null>;
+  propose: (
+    best: Candidate,
+    metrics: CandidateResult,
+  ) => Promise<Candidate | null>;
   runCandidate: (candidate: Candidate) => Promise<CandidateResult>;
   /** Optional per-iteration hook for ledger writing (CLI supplies this). */
   onIteration?: (entry: LedgerIteration) => void;
@@ -1692,7 +2014,14 @@ export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
   let best = args.baseline;
   let bestMetrics = await args.runCandidate(best);
   let spend = bestMetrics.estUsd;
-  args.onIteration?.({ iter: 0, candidate: best, metrics: bestMetrics, decision: "baseline", spendSoFar: spend, best: true });
+  args.onIteration?.({
+    iter: 0,
+    candidate: best,
+    metrics: bestMetrics,
+    decision: "baseline",
+    spendSoFar: spend,
+    best: true,
+  });
 
   let iterations = 0;
   let plateau = 0;
@@ -1704,13 +2033,19 @@ export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
     if (candidate === null) {
       // proposer exhausted / dry -> treat as plateau progress
       plateau++;
-      if (plateau >= args.plateauK) { stopReason = "plateau"; break; }
+      if (plateau >= args.plateauK) {
+        stopReason = "plateau";
+        break;
+      }
       continue;
     }
 
     // budget guard BEFORE spending: estimate next cost ~= baseline candidate cost
     const estimatedNext = bestMetrics.estUsd;
-    if (spend + estimatedNext > args.budgetUsd) { stopReason = "budget"; break; }
+    if (spend + estimatedNext > args.budgetUsd) {
+      stopReason = "budget";
+      break;
+    }
 
     iterations++;
     const metrics = await args.runCandidate(candidate);
@@ -1721,14 +2056,34 @@ export async function optimize(args: OptimizeArgs): Promise<OptimizeResult> {
       best = candidate;
       bestMetrics = metrics;
       plateau = 0;
-      args.onIteration?.({ iter: iterations, candidate, metrics, decision: "accept", spendSoFar: spend, best: true });
+      args.onIteration?.({
+        iter: iterations,
+        candidate,
+        metrics,
+        decision: "accept",
+        spendSoFar: spend,
+        best: true,
+      });
     } else {
       plateau++;
-      args.onIteration?.({ iter: iterations, candidate, metrics, decision: "reject", spendSoFar: spend, best: false });
+      args.onIteration?.({
+        iter: iterations,
+        candidate,
+        metrics,
+        decision: "reject",
+        spendSoFar: spend,
+        best: false,
+      });
     }
 
-    if (iterations >= args.maxIter) { stopReason = "max-iter"; break; }
-    if (plateau >= args.plateauK) { stopReason = "plateau"; break; }
+    if (iterations >= args.maxIter) {
+      stopReason = "max-iter";
+      break;
+    }
+    if (plateau >= args.plateauK) {
+      stopReason = "plateau";
+      break;
+    }
   }
 
   return { best, bestMetrics, iterations, spendUsd: spend, stopReason };
@@ -1752,6 +2107,7 @@ git commit -m "feat(autotune): hill-climb orchestrator with cap/budget/plateau s
 ## Task 11: Autotune — CLI wiring & exports
 
 **Files:**
+
 - Create: `packages/autotune/src/cli.ts`
 - Modify: `packages/autotune/src/index.ts`
 
@@ -1770,15 +2126,36 @@ export * from "./types.js";
 export { DEFAULT_PRICING, estimateUsd } from "./pricing.js";
 export { loadGold, sampleRecords, MIN_GOLD } from "./gold.js";
 export type { GoldRecord } from "./gold.js";
-export { JudgeSchema, buildJudgePrompt, scoreTranslation, aggregateQuality } from "./judge.js";
+export {
+  JudgeSchema,
+  buildJudgePrompt,
+  scoreTranslation,
+  aggregateQuality,
+} from "./judge.js";
 export { isBetter } from "./objective.js";
-export { ProposalSchema, validateCandidate, buildProposerPrompt, propose } from "./proposer.js";
+export {
+  ProposalSchema,
+  validateCandidate,
+  buildProposerPrompt,
+  propose,
+} from "./proposer.js";
 export { runCandidate } from "./runner.js";
 export type { RunnerDeps } from "./runner.js";
-export { ProfileSchema, writeProfile, readActiveProfile, setActive, appendLedger, nextVersion } from "./profile.js";
+export {
+  ProfileSchema,
+  writeProfile,
+  readActiveProfile,
+  setActive,
+  appendLedger,
+  nextVersion,
+} from "./profile.js";
 export type { Profile } from "./profile.js";
 export { optimize } from "./optimize.js";
-export type { OptimizeResult, StopReason, LedgerIteration } from "./optimize.js";
+export type {
+  OptimizeResult,
+  StopReason,
+  LedgerIteration,
+} from "./optimize.js";
 ```
 
 - [ ] **Step 2: Create `src/cli.ts`**
@@ -1793,17 +2170,30 @@ import { loadGold, sampleRecords, MIN_GOLD, type GoldRecord } from "./gold.js";
 import { runCandidate } from "./runner.js";
 import { propose } from "./proposer.js";
 import { optimize, type LedgerIteration } from "./optimize.js";
-import { readActiveProfile, writeProfile, setActive, appendLedger, nextVersion, type Profile } from "./profile.js";
+import {
+  readActiveProfile,
+  writeProfile,
+  setActive,
+  appendLedger,
+  nextVersion,
+  type Profile,
+} from "./profile.js";
 import type { Candidate } from "./types.js";
 
 const program = new Command();
-program.name("yaku-autotune").description("Autonomous translation pipeline optimizer");
+program
+  .name("yaku-autotune")
+  .description("Autonomous translation pipeline optimizer");
 
 program
   .command("run")
   .requiredOption("--profile <name>", "profile name to produce")
   .option("--gold <dir>", "gold set directory", "autotune/gold")
-  .option("--base <dir>", "autotune base directory (profiles/ledger)", "autotune")
+  .option(
+    "--base <dir>",
+    "autotune base directory (profiles/ledger)",
+    "autotune",
+  )
   .option("--floor <n>", "minimum quality 0-100", "85")
   .option("--max-iter <n>", "iteration cap", "12")
   .option("--budget <usd>", "total USD budget", "5")
@@ -1811,7 +2201,11 @@ program
   .option("--plateau <k>", "stop after K non-improving iterations", "3")
   .option("--langs <csv>", "target languages override (optional)")
   .option("--judge-model <m>", "judge model (pinned)", "gpt-4o")
-  .option("--translator-model <m>", "translator model for pricing/default", "gpt-4o-mini")
+  .option(
+    "--translator-model <m>",
+    "translator model for pricing/default",
+    "gpt-4o-mini",
+  )
   .option("--dry-run", "do not flip active.json", false)
   .action(async (opts) => {
     if (!process.env.OPENAI_API_KEY) {
@@ -1820,7 +2214,9 @@ program
     }
     const goldAll = loadGold(opts.gold);
     if (goldAll.length < MIN_GOLD) {
-      console.error(`ERROR: need at least ${MIN_GOLD} gold records, found ${goldAll.length}.`);
+      console.error(
+        `ERROR: need at least ${MIN_GOLD} gold records, found ${goldAll.length}.`,
+      );
       process.exit(2);
     }
 
@@ -1832,19 +2228,42 @@ program
     const sample = Number(opts.sample);
     const runId = `run-${new Date().toISOString().replace(/[:.]/g, "-")}`;
     const seed = Date.now() & 0x7fffffff;
-    const langs: string[] | undefined = opts.langs ? String(opts.langs).split(",") : undefined;
+    const langs: string[] | undefined = opts.langs
+      ? String(opts.langs).split(",")
+      : undefined;
 
-    const applyLangs = (r: GoldRecord): GoldRecord => (langs ? { ...r, targetLangs: langs } : r);
-    const iterationSample = sampleRecords(goldAll, sample, seed).map(applyLangs);
+    const applyLangs = (r: GoldRecord): GoldRecord =>
+      langs ? { ...r, targetLangs: langs } : r;
+    const iterationSample = sampleRecords(goldAll, sample, seed).map(
+      applyLangs,
+    );
 
     // baseline = active profile's config (or engine defaults = empty config)
     const active = readActiveProfile(opts.base);
     const baseline: Candidate = active
-      ? { config: active.config, promptTemplates: active.promptTemplates as Candidate["promptTemplates"] }
-      : { config: { models: { translator: { provider: "openai", model: opts.translatorModel }, reviewer: { provider: "openai", model: opts.translatorModel } } } };
+      ? {
+          config: active.config,
+          promptTemplates:
+            active.promptTemplates as Candidate["promptTemplates"],
+        }
+      : {
+          config: {
+            models: {
+              translator: { provider: "openai", model: opts.translatorModel },
+              reviewer: { provider: "openai", model: opts.translatorModel },
+            },
+          },
+        };
 
     const ledger = (e: LedgerIteration) =>
-      appendLedger(opts.base, { runId, ...e, candidate: { config: e.candidate.config, rationale: e.candidate.rationale } });
+      appendLedger(opts.base, {
+        runId,
+        ...e,
+        candidate: {
+          config: e.candidate.config,
+          rationale: e.candidate.rationale,
+        },
+      });
 
     const result = await optimize({
       baseline,
@@ -1852,15 +2271,29 @@ program
       maxIter: Number(opts.maxIter),
       budgetUsd: Number(opts.budget),
       plateauK: Number(opts.plateau),
-      propose: (best, metrics) => propose(best, metrics, { provider, model: opts.translatorModel, maxRetries: 3 }),
-      runCandidate: (c) => runCandidate(c, iterationSample, { provider, tm, judgeModel: opts.judgeModel, translatorModelForPricing: opts.translatorModel }),
+      propose: (best, metrics) =>
+        propose(best, metrics, {
+          provider,
+          model: opts.translatorModel,
+          maxRetries: 3,
+        }),
+      runCandidate: (c) =>
+        runCandidate(c, iterationSample, {
+          provider,
+          tm,
+          judgeModel: opts.judgeModel,
+          translatorModelForPricing: opts.translatorModel,
+        }),
       onIteration: ledger,
     });
 
     // Validate the winner on the FULL gold set
     const fullSet = goldAll.map(applyLangs);
     const finalMetrics = await runCandidate(result.best, fullSet, {
-      provider, tm, judgeModel: opts.judgeModel, translatorModelForPricing: opts.translatorModel,
+      provider,
+      tm,
+      judgeModel: opts.judgeModel,
+      translatorModelForPricing: opts.translatorModel,
     });
 
     const confirmed = finalMetrics.quality >= floor;
@@ -1875,8 +2308,19 @@ program
       parentVersion: active ? active.version : null,
       config: result.best.config,
       promptTemplates: result.best.promptTemplates,
-      provenance: { runId, goldSet: opts.gold, sample, langs: langs ?? [], judgeModel: opts.judgeModel, objective: { floor } },
-      metrics: { quality: winnerMetrics.quality, estUsd: winnerMetrics.estUsd, gatePassRate: winnerMetrics.gatePassRate },
+      provenance: {
+        runId,
+        goldSet: opts.gold,
+        sample,
+        langs: langs ?? [],
+        judgeModel: opts.judgeModel,
+        objective: { floor },
+      },
+      metrics: {
+        quality: winnerMetrics.quality,
+        estUsd: winnerMetrics.estUsd,
+        gatePassRate: winnerMetrics.gatePassRate,
+      },
     };
     const profilePath = writeProfile(opts.base, profile);
     if (!opts.dryRun) setActive(opts.base, opts.profile, version);
@@ -1910,7 +2354,11 @@ program
   .option("--base <dir>", "autotune base directory", "autotune")
   .action((opts) => {
     const active = readActiveProfile(opts.base);
-    console.log(active ? `active: ${active.name}-v${active.version} (quality ${active.metrics.quality}, $${active.metrics.estUsd})` : "no active profile");
+    console.log(
+      active
+        ? `active: ${active.name}-v${active.version} (quality ${active.metrics.quality}, $${active.metrics.estUsd})`
+        : "no active profile",
+    );
   });
 
 program
@@ -1919,7 +2367,10 @@ program
   .option("--base <dir>", "autotune base directory", "autotune")
   .action((runId, opts) => {
     const path = join(opts.base, "out", `${runId}.md`);
-    if (!existsSync(path)) { console.error(`no report at ${path}`); process.exit(1); }
+    if (!existsSync(path)) {
+      console.error(`no report at ${path}`);
+      process.exit(1);
+    }
     console.log(readFileSync(path, "utf8"));
   });
 
@@ -1953,13 +2404,14 @@ git commit -m "feat(autotune): CLI run/profiles/show wiring full optimization lo
 ## Task 12: Documentation
 
 **Files:**
+
 - Modify: `README.md`
 
 - [ ] **Step 1: Add an Autotune section to the README**
 
 Insert after the `## MCP` section in `README.md`:
 
-```markdown
+````markdown
 ## Autotune (self-improving optimizer)
 
 `@yaku/autotune` runs an autonomous hill-climb that tunes engine config knobs and
@@ -1977,18 +2429,20 @@ OPENAI_API_KEY=$(cat .openai-api-key) \
 node packages/autotune/dist/cli.js profiles          # show the active profile
 node packages/autotune/dist/cli.js show <runId>      # print a run report
 ```
+````
 
 Outputs: `autotune/profiles/<name>-v<N>.json` (winner), `autotune/profiles/active.json`
 (pointer), `autotune/ledger.jsonl` (append-only audit trail), `autotune/out/<runId>.md`
 (report). Use `--dry-run` to produce the profile + report without activating it.
-```
+
+````
 
 - [ ] **Step 2: Commit**
 
 ```bash
 git add README.md
 git commit -m "docs: document @yaku/autotune optimizer in README"
-```
+````
 
 ---
 

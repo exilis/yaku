@@ -1,5 +1,10 @@
 import type { Pool } from "pg";
-import type { TranslationMemory, TMEntry, TMMatch, FuzzyOptions } from "./types.js";
+import type {
+  TranslationMemory,
+  TMEntry,
+  TMMatch,
+  FuzzyOptions,
+} from "./types.js";
 import type { EmbeddingProvider } from "../providers/types.js";
 import { trigramSimilarity } from "./fuzzy.js";
 
@@ -43,53 +48,94 @@ export class PostgresTranslationMemory implements TranslationMemory {
     `);
   }
 
-  async lookupExact(sourceText: string, sourceLang: string, targetLang: string, namespace?: string): Promise<TMEntry | null> {
+  async lookupExact(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    namespace?: string,
+  ): Promise<TMEntry | null> {
     const res = await this.opts.pool.query(
       `SELECT * FROM tm WHERE namespace=$1 AND source_lang=$2 AND target_lang=$3 AND source_text=$4`,
-      [NS(namespace), sourceLang, targetLang, sourceText]
+      [NS(namespace), sourceLang, targetLang, sourceText],
     );
     return res.rows[0] ? rowToEntry(res.rows[0]) : null;
   }
 
-  async lookupFuzzy(sourceText: string, sourceLang: string, targetLang: string, opts: FuzzyOptions, namespace?: string): Promise<TMMatch[]> {
+  async lookupFuzzy(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    opts: FuzzyOptions,
+    namespace?: string,
+  ): Promise<TMMatch[]> {
     if (opts.strategy === "off") return [];
 
-    if ((opts.strategy === "semantic" || opts.strategy === "both") && this.opts.embeddingProvider) {
-      const { vectors } = await this.opts.embeddingProvider.embed([sourceText], this.opts.embeddingModel ?? "text-embedding-3-small");
-      const vec = `[${vectors[0]!.join(",")}]`;
-      const params: unknown[] = [NS(namespace), sourceLang, targetLang, opts.threshold, vec];
-      let sql = `SELECT *, 1 - (embedding <=> $5::vector) AS score
+    // "both" genuinely runs BOTH strategies and merges the result sets,
+    // keeping the higher score when the same entry matches twice. "semantic"
+    // without an embedding provider degrades to lexical rather than silently
+    // returning nothing (matches the sqlite backend's degraded behavior).
+    const wantSemantic =
+      (opts.strategy === "semantic" || opts.strategy === "both") &&
+      !!this.opts.embeddingProvider;
+    const wantLexical =
+      opts.strategy === "lexical" ||
+      opts.strategy === "both" ||
+      (opts.strategy === "semantic" && !this.opts.embeddingProvider);
+
+    const byKey = new Map<string, TMMatch>();
+    const keep = (m: TMMatch) => {
+      const key = `${m.entry.namespace ?? ""}\u0000${m.entry.sourceText}`;
+      const prev = byKey.get(key);
+      if (!prev || m.score > prev.score) byKey.set(key, m);
+    };
+
+    if (wantSemantic) {
+      const { vectors } = await this.opts.embeddingProvider!.embed(
+        [sourceText],
+        this.opts.embeddingModel ?? "text-embedding-3-small",
+      );
+      const v = vectors[0];
+      if (!v) {
+        throw new Error(
+          "PostgresTranslationMemory: embedding provider returned no vector",
+        );
+      }
+      const vec = `[${v.join(",")}]`;
+      const res = await this.opts.pool.query(
+        `SELECT *, 1 - (embedding <=> $5::vector) AS score
          FROM tm WHERE namespace=$1 AND source_lang=$2 AND target_lang=$3 AND embedding IS NOT NULL
          AND 1 - (embedding <=> $5::vector) >= $4
-         ORDER BY score DESC`;
-      if (opts.limit !== undefined) {
-        params.push(opts.limit);
-        sql += ` LIMIT $6`;
+         ORDER BY score DESC`,
+        [NS(namespace), sourceLang, targetLang, opts.threshold, vec],
+      );
+      for (const r of res.rows) {
+        keep({ entry: rowToEntry(r), score: Number(r.score) });
       }
-      const res = await this.opts.pool.query(sql, params);
-      return res.rows.map((r) => ({ entry: rowToEntry(r), score: Number(r.score) }));
     }
 
-    if (opts.strategy === "lexical" || opts.strategy === "both") {
+    if (wantLexical) {
       // v1: loads candidate rows for (namespace, langs) and ranks in JS. O(rows) per query; acceptable for moderate TM sizes, revisit with an index/ANN for scale.
       const res = await this.opts.pool.query(
         `SELECT * FROM tm WHERE namespace=$1 AND source_lang=$2 AND target_lang=$3`,
-        [NS(namespace), sourceLang, targetLang]
+        [NS(namespace), sourceLang, targetLang],
       );
-      const matches = res.rows
-        .map((r) => ({ entry: rowToEntry(r), score: trigramSimilarity(sourceText, r.source_text) }))
-        .filter((m) => m.score >= opts.threshold)
-        .sort((a, b) => b.score - a.score);
-      return opts.limit ? matches.slice(0, opts.limit) : matches;
+      for (const r of res.rows) {
+        const score = trigramSimilarity(sourceText, r.source_text);
+        if (score >= opts.threshold) keep({ entry: rowToEntry(r), score });
+      }
     }
 
-    return [];
+    const matches = [...byKey.values()].sort((a, b) => b.score - a.score);
+    return opts.limit ? matches.slice(0, opts.limit) : matches;
   }
 
   async upsert(entry: TMEntry): Promise<void> {
     let embedding: string | null = null;
     if (this.opts.embeddingProvider) {
-      const { vectors } = await this.opts.embeddingProvider.embed([entry.sourceText], this.opts.embeddingModel ?? "text-embedding-3-small");
+      const { vectors } = await this.opts.embeddingProvider.embed(
+        [entry.sourceText],
+        this.opts.embeddingModel ?? "text-embedding-3-small",
+      );
       embedding = `[${vectors[0]!.join(",")}]`;
     }
     await this.opts.pool.query(
@@ -97,17 +143,38 @@ export class PostgresTranslationMemory implements TranslationMemory {
        VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT (namespace, source_lang, target_lang, source_text)
        DO UPDATE SET translated_text=EXCLUDED.translated_text, source_hash=EXCLUDED.source_hash, embedding=EXCLUDED.embedding`,
-      [NS(entry.namespace), entry.sourceLang, entry.targetLang, entry.sourceText, entry.translatedText, entry.sourceHash, embedding]
+      [
+        NS(entry.namespace),
+        entry.sourceLang,
+        entry.targetLang,
+        entry.sourceText,
+        entry.translatedText,
+        entry.sourceHash,
+        embedding,
+      ],
     );
   }
 
-  async invalidate(filter: { sourceLang?: string; targetLang?: string; namespace?: string }): Promise<void> {
+  async invalidate(filter: {
+    sourceLang?: string;
+    targetLang?: string;
+    namespace?: string;
+  }): Promise<void> {
     const clauses: string[] = [];
     const params: string[] = [];
     let i = 1;
-    if (filter.namespace !== undefined) { clauses.push(`namespace=$${i++}`); params.push(NS(filter.namespace)); }
-    if (filter.sourceLang) { clauses.push(`source_lang=$${i++}`); params.push(filter.sourceLang); }
-    if (filter.targetLang) { clauses.push(`target_lang=$${i++}`); params.push(filter.targetLang); }
+    if (filter.namespace !== undefined) {
+      clauses.push(`namespace=$${i++}`);
+      params.push(NS(filter.namespace));
+    }
+    if (filter.sourceLang) {
+      clauses.push(`source_lang=$${i++}`);
+      params.push(filter.sourceLang);
+    }
+    if (filter.targetLang) {
+      clauses.push(`target_lang=$${i++}`);
+      params.push(filter.targetLang);
+    }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     await this.opts.pool.query(`DELETE FROM tm ${where}`, params);
   }

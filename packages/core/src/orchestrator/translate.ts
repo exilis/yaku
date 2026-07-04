@@ -1,7 +1,11 @@
 import type { LLMProvider } from "../providers/types.js";
 import type { TranslationMemory } from "../memory/types.js";
 import type {
-  TranslationRequest, TranslationResponse, LanguageResult, SegmentResult, Summary,
+  TranslationRequest,
+  TranslationResponse,
+  LanguageResult,
+  SegmentResult,
+  Summary,
 } from "../schemas/index.js";
 import { resolveConfig } from "../schemas/index.js";
 import { resolveGlossary } from "../glossary/glossary.js";
@@ -17,7 +21,10 @@ export interface TranslateDeps {
   tm: TranslationMemory;
 }
 
-export async function translate(req: TranslationRequest, deps: TranslateDeps): Promise<TranslationResponse> {
+export async function translate(
+  req: TranslationRequest,
+  deps: TranslateDeps,
+): Promise<TranslationResponse> {
   const baseConfig = resolveConfig(req.config ?? {});
   const groups = groupSegments(req.document.segments);
   const documentTraces: unknown[] = [];
@@ -34,19 +41,35 @@ export async function translate(req: TranslationRequest, deps: TranslateDeps): P
     const tasks: Array<() => Promise<void>> = [];
     for (const g of groups) {
       const dnt = g.segments.filter((s) => s.metadata?.doNotTranslate);
-      const translatable = g.segments.filter((s) => !s.metadata?.doNotTranslate);
+      const translatable = g.segments.filter(
+        (s) => !s.metadata?.doNotTranslate,
+      );
       for (const s of dnt) {
-        segResults.push({ id: s.id, translatedText: s.text, status: "skipped", sourceHash: sourceHash(s.text) });
+        segResults.push({
+          id: s.id,
+          translatedText: s.text,
+          status: "skipped",
+          sourceHash: sourceHash(s.text),
+        });
       }
       if (translatable.length === 0) continue;
 
       const assembled: AssembledGroup = {
-        groupKey: g.groupKey, segments: translatable, sourceLang: req.sourceLang,
-        targetLang, glossary, context: req.document.context,
+        groupKey: g.groupKey,
+        segments: translatable,
+        sourceLang: req.sourceLang,
+        targetLang,
+        glossary,
+        context: req.document.context,
       };
       tasks.push(async () => {
         try {
-          const r = await runGroupLoop(assembled, { provider: deps.provider, tm: deps.tm, config, cost });
+          const r = await runGroupLoop(assembled, {
+            provider: deps.provider,
+            tm: deps.tm,
+            config,
+            cost,
+          });
           segResults.push(...r.results);
           iterationsTotal += r.iterations;
           if (config.trace === "summary") {
@@ -64,7 +87,13 @@ export async function translate(req: TranslationRequest, deps: TranslateDeps): P
           }
         } catch (err) {
           for (const s of translatable) {
-            segResults.push({ id: s.id, translatedText: "", status: "failed", sourceHash: sourceHash(s.text), error: String(err) });
+            segResults.push({
+              id: s.id,
+              translatedText: "",
+              status: "failed",
+              sourceHash: sourceHash(s.text),
+              error: String(err),
+            });
           }
         }
       });
@@ -73,7 +102,7 @@ export async function translate(req: TranslationRequest, deps: TranslateDeps): P
     await runBounded(tasks, config.concurrency);
 
     const orderIndex = new Map(req.document.segments.map((s, i) => [s.id, i]));
-    segResults.sort((a, b) => (orderIndex.get(a.id)! - orderIndex.get(b.id)!));
+    segResults.sort((a, b) => orderIndex.get(a.id)! - orderIndex.get(b.id)!);
 
     const summary = summarize(segResults, iterationsTotal, cost);
     const status = statusFor(segResults);
@@ -83,27 +112,48 @@ export async function translate(req: TranslationRequest, deps: TranslateDeps): P
   const docSummary = aggregate(results.map((r) => r.summary));
   const overall = worstStatus(results.map((r) => r.status));
   const response: TranslationResponse = {
-    status: overall, sourceLang: req.sourceLang, results, summary: docSummary,
+    status: overall,
+    sourceLang: req.sourceLang,
+    results,
+    summary: docSummary,
   };
-  if (baseConfig.trace !== "none") {
-    (response as { trace?: unknown }).trace = { documentId: req.document.id, groups: documentTraces };
+  // Attach traces when the base config enables them OR any per-language
+  // override collected traces — otherwise a `{ trace: "none", perLanguage:
+  // { ja: { trace: "full" } } }` config would collect traces and silently
+  // drop them.
+  if (baseConfig.trace !== "none" || documentTraces.length > 0) {
+    (response as { trace?: unknown }).trace = {
+      documentId: req.document.id,
+      groups: documentTraces,
+    };
   }
   return response;
 }
 
-async function runBounded(tasks: Array<() => Promise<void>>, limit: number): Promise<void> {
+async function runBounded(
+  tasks: Array<() => Promise<void>>,
+  limit: number,
+): Promise<void> {
   let i = 0;
-  const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
-    while (i < tasks.length) {
-      const idx = i++;
-      await tasks[idx]!();
-    }
-  });
+  const workers = Array.from(
+    { length: Math.min(limit, tasks.length) },
+    async () => {
+      while (i < tasks.length) {
+        const idx = i++;
+        await tasks[idx]!();
+      }
+    },
+  );
   await Promise.all(workers);
 }
 
-function summarize(segs: SegmentResult[], iterationsTotal: number, cost: CostTracker): Summary {
-  const count = (st: SegmentResult["status"]) => segs.filter((s) => s.status === st).length;
+function summarize(
+  segs: SegmentResult[],
+  iterationsTotal: number,
+  cost: CostTracker,
+): Summary {
+  const count = (st: SegmentResult["status"]) =>
+    segs.filter((s) => s.status === st).length;
   return {
     total: segs.length,
     translated: count("translated"),
@@ -126,19 +176,35 @@ function statusFor(segs: SegmentResult[]): "ok" | "partial" | "failed" {
   return failed === 0 ? "ok" : "partial";
 }
 
-function worstStatus(statuses: Array<"ok" | "partial" | "failed">): "ok" | "partial" | "failed" {
+function worstStatus(
+  statuses: Array<"ok" | "partial" | "failed">,
+): "ok" | "partial" | "failed" {
   if (statuses.includes("failed")) return "failed";
   if (statuses.includes("partial")) return "partial";
   return "ok";
 }
 
 function aggregate(summaries: Summary[]): Summary {
-  const base: Summary = { total: 0, translated: 0, reused: 0, unchanged: 0, failed: 0, skipped: 0, iterationsTotal: 0, cost: { inputTokens: 0, outputTokens: 0, usd: 0 } };
+  const base: Summary = {
+    total: 0,
+    translated: 0,
+    reused: 0,
+    unchanged: 0,
+    failed: 0,
+    skipped: 0,
+    iterationsTotal: 0,
+    cost: { inputTokens: 0, outputTokens: 0, usd: 0 },
+  };
   for (const s of summaries) {
-    base.total += s.total; base.translated += s.translated; base.reused += s.reused;
-    base.unchanged += s.unchanged; base.failed += s.failed; base.skipped += s.skipped;
+    base.total += s.total;
+    base.translated += s.translated;
+    base.reused += s.reused;
+    base.unchanged += s.unchanged;
+    base.failed += s.failed;
+    base.skipped += s.skipped;
     base.iterationsTotal += s.iterationsTotal;
-    base.cost.inputTokens += s.cost.inputTokens; base.cost.outputTokens += s.cost.outputTokens;
+    base.cost.inputTokens += s.cost.inputTokens;
+    base.cost.outputTokens += s.cost.outputTokens;
     base.cost.usd = (base.cost.usd ?? 0) + (s.cost.usd ?? 0);
     if (s.budgetHit) base.budgetHit = true;
   }

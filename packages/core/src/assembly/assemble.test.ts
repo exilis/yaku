@@ -3,8 +3,16 @@ import { groupSegments } from "./assemble.js";
 import type { Segment } from "../schemas/index.js";
 
 const segs: Segment[] = [
-  { id: "title", text: "Welcome", metadata: { group: "hero", order: 0, role: "title" } },
-  { id: "sub", text: "Get started today", metadata: { group: "hero", order: 1, role: "body" } },
+  {
+    id: "title",
+    text: "Welcome",
+    metadata: { group: "hero", order: 0, role: "title" },
+  },
+  {
+    id: "sub",
+    text: "Get started today",
+    metadata: { group: "hero", order: 1, role: "body" },
+  },
   { id: "footer", text: "Contact us", metadata: { group: "foot", order: 0 } },
   { id: "loose", text: "Hi" }, // no group
 ];
@@ -28,12 +36,16 @@ describe("groupSegments", () => {
 
   it("does not merge an ungrouped segment with a group literally named like the internal key", () => {
     const groups = groupSegments([
-      { id: "foo", text: "a" },                                   // ungrouped -> singleton keyed "foo"
+      { id: "foo", text: "a" }, // ungrouped -> singleton keyed "foo"
       { id: "bar", text: "b", metadata: { group: "__single__:foo" } }, // real group
     ]);
     // They must remain DISTINCT groups; bar stays in its named group.
-    const barGroup = groups.find((g) => g.segments.some((s) => s.id === "bar"))!;
-    const fooGroup = groups.find((g) => g.segments.some((s) => s.id === "foo"))!;
+    const barGroup = groups.find((g) =>
+      g.segments.some((s) => s.id === "bar"),
+    )!;
+    const fooGroup = groups.find((g) =>
+      g.segments.some((s) => s.id === "foo"),
+    )!;
     expect(barGroup).not.toBe(fooGroup);
     expect(barGroup.segments).toHaveLength(1);
     expect(fooGroup.segments).toHaveLength(1);
@@ -62,8 +74,8 @@ describe("groupSegments", () => {
 
   it("covers every input segment exactly once with an id/group-name collision", () => {
     const groups = groupSegments([
-      { id: "hero", text: "h" },                              // ungrouped, id "hero"
-      { id: "x", text: "x", metadata: { group: "hero" } },    // group named "hero"
+      { id: "hero", text: "h" }, // ungrouped, id "hero"
+      { id: "x", text: "x", metadata: { group: "hero" } }, // group named "hero"
     ]);
     const ids = groups.flatMap((g) => g.segments.map((s) => s.id)).sort();
     expect(ids).toEqual(["hero", "x"]);

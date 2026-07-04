@@ -27,15 +27,37 @@ jobs:
         run: cargo install allium-cli --version 3.0.4 --locked
 
       - name: Check specs
-        # `allium check` exits non-zero on warnings too, and its summary "error"
-        # count is unreliable. The real gate is per-finding error-severity lines,
-        # which allium prints as "<file>:<line>:<col>: error: ...". Fail only on
-        # those; warnings/info are non-blocking spec-quality hints.
+        # `allium check` exits non-zero on ANY diagnostic (info/warning/error),
+        # so the exit code alone cannot distinguish "spec has accepted
+        # warnings" from "spec is broken". Gate on error-severity findings:
+        #   parse errors:    <file>:<L>:<C>: error: <msg>
+        #   semantic errors: <file>:<L>:<C>: error allium.<code> <msg>
+        # Belt-and-suspenders: also parse the "N file(s) checked, E error(s)"
+        # summary line. Warnings are surfaced as notices, not failures — the
+        # accepted-warning baseline is documented in CLAUDE.md and the specs.
         run: |
           output="$(allium check docs/allium 2>&1)" || true
           echo "$output"
+
+          fail=0
           if echo "$output" | grep -qE ':[0-9]+:[0-9]+: error'; then
             echo "::error::allium check found error-severity findings"
-            exit 1
+            fail=1
           fi
-          echo "allium check passed (no error-severity findings)"
+          summary_errors="$(echo "$output" | grep -oE '[0-9]+ error\(s\)' | grep -oE '^[0-9]+' | tail -1)"
+          if [ -n "$summary_errors" ] && [ "$summary_errors" -gt 0 ]; then
+            echo "::error::allium check summary reports $summary_errors error(s)"
+            fail=1
+          fi
+          if [ -z "$summary_errors" ] && ! echo "$output" | grep -q 'file(s) checked'; then
+            echo "::error::allium check produced no summary line — CLI failure?"
+            fail=1
+          fi
+
+          warnings="$(echo "$output" | grep -cE ':[0-9]+:[0-9]+: warning' || true)"
+          if [ "${warnings:-0}" -gt 0 ]; then
+            echo "::notice::allium check: $warnings warning(s) (accepted baseline documented in CLAUDE.md)"
+          fi
+
+          [ "$fail" -eq 0 ] && echo "allium check passed (no error-severity findings)"
+          exit "$fail"

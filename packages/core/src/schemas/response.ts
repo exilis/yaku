@@ -15,7 +15,10 @@ export const SegmentResultSchema = z
     status: z.enum(["translated", "reused", "unchanged", "skipped", "failed"]),
     sourceHash: z.string(),
     tmMatch: z
-      .object({ type: z.enum(["exact", "fuzzy"]), score: z.number().min(0).max(1) })
+      .object({
+        type: z.enum(["exact", "fuzzy"]),
+        score: z.number().min(0).max(1),
+      })
       .strict()
       .optional(),
     confidence: z.number().min(0).max(1).optional(),

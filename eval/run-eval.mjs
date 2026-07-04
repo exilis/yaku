@@ -9,7 +9,7 @@
 //   OPENAI_API_KEY=$(cat .openai-api-key) node eval/run-eval.mjs \
 //     --records 192745,193628,204263 --langs ja,ko --model gpt-4o-mini
 
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import {
   translate,
@@ -23,7 +23,7 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, arr) => {
     if (a.startsWith("--")) acc.push([a.slice(2), arr[i + 1]]);
     return acc;
-  }, [])
+  }, []),
 );
 const DATA_DIR = args.data ?? "/tmp/opencode/activities/activities_split";
 const LANGS = (args.langs ?? "ja,ko").split(",");
@@ -37,9 +37,14 @@ let recordIds = args.records
       .map((f) => f.replace(".json", ""));
 
 if (!process.env.OPENAI_API_KEY) {
-  console.error("ERROR: OPENAI_API_KEY not set. Run: OPENAI_API_KEY=$(cat .openai-api-key) node eval/run-eval.mjs");
+  console.error(
+    "ERROR: OPENAI_API_KEY not set. Run: OPENAI_API_KEY=$(cat .openai-api-key) node eval/run-eval.mjs",
+  );
   process.exit(1);
 }
+
+// OUT_DIR is gitignored, so it does not exist on a fresh clone.
+mkdirSync(OUT_DIR, { recursive: true });
 
 // Shared provider + TM across the whole run so TM reuse can kick in.
 const provider = new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY });
@@ -53,7 +58,12 @@ const config = {
   },
   maxIterations: 3,
   reviewer: { enabled: true },
-  tm: { enabled: true, fuzzy: "lexical", fuzzyThreshold: 0.9, namespace: "activities" },
+  tm: {
+    enabled: true,
+    fuzzy: "lexical",
+    fuzzyThreshold: 0.9,
+    namespace: "activities",
+  },
   concurrency: Number(args.concurrency ?? 8),
   trace: "summary",
 };
@@ -77,8 +87,14 @@ const runReport = {
   },
 };
 
-// Rough gpt-4o-mini pricing (USD per 1M tokens) for a cost estimate.
-const PRICE = { in: 0.15, out: 0.6 };
+// Rough pricing (USD per 1M tokens) keyed by model, for a cost estimate.
+const PRICING = {
+  "gpt-4o-mini": { in: 0.15, out: 0.6 },
+  "gpt-4o": { in: 2.5, out: 10 },
+  "gpt-4.1-mini": { in: 0.4, out: 1.6 },
+  "gpt-4.1": { in: 2.0, out: 8.0 },
+};
+const PRICE = PRICING[MODEL] ?? { in: 1.0, out: 4.0 }; // conservative fallback
 
 function estimateUsd(inTok, outTok) {
   return (inTok / 1e6) * PRICE.in + (outTok / 1e6) * PRICE.out;
@@ -88,6 +104,7 @@ const overallStart = performance.now();
 
 for (const id of recordIds) {
   const record = JSON.parse(readFileSync(`${DATA_DIR}/${id}.json`, "utf8"));
+  const title = record?.data?.title ?? id;
   const segments = selectSegments(record);
   if (segments.length === 0) {
     console.warn(`[${id}] no translatable segments, skipping`);
@@ -101,7 +118,7 @@ for (const id of recordIds) {
     targetLangs: LANGS,
     document: {
       id,
-      context: `Travel activity listing: "${record.data.title}". Translate marketing and policy copy naturally for travellers.`,
+      context: `Travel activity listing: "${title}". Translate marketing and policy copy naturally for travellers.`,
       segments: segments.map((s) => ({
         id: s.id,
         text: s.text,
@@ -122,20 +139,22 @@ for (const id of recordIds) {
     const outIds = lr.segments.map((s) => s.id);
     const outSet = new Set(outIds);
     roundTrip[lr.targetLang] = {
-      complete: outSet.size === inputIds.size && [...inputIds].every((i) => outSet.has(i)),
+      complete:
+        outSet.size === inputIds.size &&
+        [...inputIds].every((i) => outSet.has(i)),
       noDuplicates: outIds.length === outSet.size,
     };
     // write back per language
     const translatedRecord = applyTranslations(record, lr.segments);
     writeFileSync(
       `${OUT_DIR}/${id}.${lr.targetLang}.json`,
-      JSON.stringify(translatedRecord, null, 2)
+      JSON.stringify(translatedRecord, null, 2),
     );
   }
 
   const rec = {
     id,
-    title: record.data.title.slice(0, 60),
+    title: String(title).slice(0, 60),
     segments: segments.length,
     wallMs: Math.round(wallMs),
     status: res.status,
@@ -170,13 +189,16 @@ for (const id of recordIds) {
 
   console.log(
     `[${id}] ${segments.length} segs x ${LANGS.length} langs -> ${res.status} in ${Math.round(wallMs)}ms ` +
-      `(${rec.perLanguage.map((p) => `${p.lang}:${p.translated}t/${p.reused}r/${p.failed}f`).join(" ")})`
+      `(${rec.perLanguage.map((p) => `${p.lang}:${p.translated}t/${p.reused}r/${p.failed}f`).join(" ")})`,
   );
 }
 
 runReport.totals.wallMs = Math.round(performance.now() - overallStart);
 runReport.totals.estUsd = Number(
-  estimateUsd(runReport.totals.inputTokens, runReport.totals.outputTokens).toFixed(4)
+  estimateUsd(
+    runReport.totals.inputTokens,
+    runReport.totals.outputTokens,
+  ).toFixed(4),
 );
 
 writeFileSync(`${OUT_DIR}/report.json`, JSON.stringify(runReport, null, 2));
@@ -185,19 +207,27 @@ writeFileSync(`${OUT_DIR}/report.json`, JSON.stringify(runReport, null, 2));
 const t = runReport.totals;
 console.log("\n========== yaku eval report ==========");
 console.log(`model:        ${MODEL}`);
-console.log(`records:      ${t.records}   languages/record: ${LANGS.join(",")}`);
-console.log(`segments:     ${t.segments} total (across all record x language results)`);
+console.log(
+  `records:      ${t.records}   languages/record: ${LANGS.join(",")}`,
+);
+console.log(
+  `segments:     ${t.segments} total (across all record x language results)`,
+);
 console.log(`translated:   ${t.translated}`);
 console.log(`reused (TM):  ${t.reused}`);
 console.log(`skipped:      ${t.skipped}`);
 console.log(`failed:       ${t.failed}`);
-console.log(`iterations:   ${t.iterations} (avg ${(t.iterations / Math.max(1, t.translated)).toFixed(2)} per translated seg)`);
+console.log(
+  `iterations:   ${t.iterations} (avg ${(t.iterations / Math.max(1, t.translated)).toFixed(2)} per translated seg)`,
+);
 console.log(`tokens:       ${t.inputTokens} in / ${t.outputTokens} out`);
-console.log(`est. cost:    $${t.estUsd} (gpt-4o-mini rates)`);
+console.log(`est. cost:    $${t.estUsd} (${MODEL} rates)`);
 console.log(`wall time:    ${(t.wallMs / 1000).toFixed(1)}s`);
 const allComplete = runReport.records.every((r) =>
-  Object.values(r.roundTrip).every((v) => v.complete && v.noDuplicates)
+  Object.values(r.roundTrip).every((v) => v.complete && v.noDuplicates),
 );
-console.log(`round-trip:   ${allComplete ? "OK — every id present once per language" : "FAILED — see report.json"}`);
+console.log(
+  `round-trip:   ${allComplete ? "OK — every id present once per language" : "FAILED — see report.json"}`,
+);
 console.log(`outputs:      ${OUT_DIR}/<id>.<lang>.json  +  report.json`);
 console.log("======================================");

@@ -1,4 +1,9 @@
-import type { LLMProvider, CompleteArgs, LLMRole, TokenUsage } from "./types.js";
+import type {
+  LLMProvider,
+  CompleteArgs,
+  LLMRole,
+  TokenUsage,
+} from "./types.js";
 
 type Script = Partial<Record<LLMRole, unknown[]>>;
 
@@ -14,15 +19,23 @@ export class MockProvider implements LLMProvider {
     }
   }
 
-  async complete<T>(args: CompleteArgs<T>): Promise<{ value: T; usage: TokenUsage }> {
+  async complete<T>(
+    args: CompleteArgs<T>,
+  ): Promise<{ value: T; usage: TokenUsage }> {
     this.calls.push({ role: args.role, prompt: args.prompt });
     const q = this.queues.get(args.role);
     if (!q || q.length === 0) {
-      throw new Error(`MockProvider: no scripted response for role "${args.role}"`);
+      throw new Error(
+        `MockProvider: no scripted response for role "${args.role}"`,
+      );
     }
     const raw = q.shift();
     const value = args.schema.parse(raw); // validate against the demanded schema
-    const usage: TokenUsage = { inputTokens: args.prompt.length, outputTokens: 1, usd: 0 };
+    const usage: TokenUsage = {
+      inputTokens: args.prompt.length,
+      outputTokens: 1,
+      usd: 0,
+    };
     return { value, usage };
   }
 }

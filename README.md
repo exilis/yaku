@@ -16,9 +16,9 @@ segment ids so the caller writes each piece back to its own field.
 
 - `@yaku/core` — the engine: `translate()`, Zod I/O schemas, the agentic refine loop,
   pluggable LLM providers, pluggable SQLite/Postgres translation memory, deterministic gates.
-- `@yaku/cli`  — `yaku translate` / `yaku tm` commands.
-- `@yaku/api`  — HTTP server: `POST /translate`, `GET /health`.
-- `@yaku/mcp`  — MCP server exposing `translate` + `tm_invalidate` tools.
+- `@yaku/cli` — `yaku translate` / `yaku tm` commands.
+- `@yaku/api` — HTTP server: `POST /translate`, `GET /health`.
+- `@yaku/mcp` — MCP server exposing `translate`, `tm_lookup`, and `tm_invalidate` tools.
 - `@yaku/autotune` — autonomous optimizer: tunes config knobs + prompt templates to
   maximize quality (LLM-as-judge on a held-out gold set) while minimizing cost,
   saving winners as versioned profiles.
@@ -40,7 +40,12 @@ echo '{"sourceLang":"en","targetLangs":["ja","ko"],"document":{"segments":[{"id"
   | OPENAI_API_KEY=sk-... node packages/cli/dist/index.js translate --provider openai
 ```
 
-`--source <lang>` and `--target <langs>` (comma-separated) override the request's source/target languages on the CLI without editing the JSON. `--trace <none|summary|full>` overrides the trace level.
+Flags:
+
+- `--source <lang>` / `--target <langs>` (comma-separated) — override the request's source/target languages without editing the JSON.
+- `--trace <none|summary|full>` — override the trace level.
+- `--tm <path>` — SQLite translation-memory path (default `:memory:`).
+- `--profile-base <dir>` — apply the active autotune profile from this directory as config defaults (request values win).
 
 Exit codes: `0` ok, `1` partial, `2` failed. Use `--provider mock` to validate wiring without an API key.
 
@@ -48,7 +53,10 @@ Manage translation memory:
 
 ```bash
 node packages/cli/dist/index.js tm export --tm yaku-tm.sqlite
+node packages/cli/dist/index.js tm import --tm yaku-tm.sqlite --in entries.json
 node packages/cli/dist/index.js tm invalidate --tm yaku-tm.sqlite --target ja
+# wiping everything requires explicit confirmation:
+node packages/cli/dist/index.js tm invalidate --tm yaku-tm.sqlite --all
 ```
 
 ## API
@@ -58,11 +66,26 @@ OPENAI_API_KEY=sk-... node packages/api/dist/index.js   # listens on PORT (defau
 curl -s localhost:3000/translate -H 'content-type: application/json' -d @request.json
 ```
 
+Endpoints: `POST /translate`, `GET /health`.
+
 ## MCP
 
 ```bash
 OPENAI_API_KEY=sk-... node packages/mcp/dist/index.js   # MCP server over stdio
 ```
+
+Tools: `translate`, `tm_lookup` (exact TM lookup), `tm_invalidate` (an unfiltered
+invalidate requires `all: true`).
+
+Both API and MCP servers honor these env vars:
+
+| Variable            | Default          | Meaning                                            |
+| ------------------- | ---------------- | -------------------------------------------------- |
+| `OPENAI_API_KEY`    | —                | OpenAI credential (required with openai provider)  |
+| `YAKU_PROVIDER`     | `openai`         | LLM provider name                                  |
+| `YAKU_TM_PATH`      | `yaku-tm.sqlite` | SQLite translation-memory path                     |
+| `YAKU_PROFILE_BASE` | unset            | autotune dir whose active profile becomes defaults |
+| `PORT` (API only)   | `3000`           | HTTP listen port                                   |
 
 ## Autotune (self-improving optimizer)
 
@@ -84,9 +107,16 @@ node packages/autotune/dist/cli.js profiles          # show the active profile
 node packages/autotune/dist/cli.js show <runId>      # print a run report
 ```
 
+Other `run` flags: `--gold <dir>` (gold set directory, default `autotune/gold`),
+`--base <dir>` (profiles/ledger directory, default `autotune`), `--plateau <k>`
+(stop after K non-improving iterations, default 3). `profiles` and `show` also
+accept `--base`.
+
 Outputs: `autotune/profiles/<name>-v<N>.json` (winner), `autotune/profiles/active.json`
 (pointer), `autotune/ledger.jsonl` (append-only audit trail), `autotune/out/<runId>.md`
 (report). Use `--dry-run` to produce the profile + report without activating it.
+A winner that fails to reproduce the quality floor on the full gold set is written
+but never activated.
 
 The judge model and gold set are fixed/independent of the search so the quality
 metric can't be gamed; during the search TM is disabled so the gold set is never

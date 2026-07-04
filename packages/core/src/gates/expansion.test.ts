@@ -30,7 +30,7 @@ describe("expansionGate", () => {
       translations: { s1: "Here is some information regarding the purchase." },
     });
     expect(v).toHaveLength(1);
-    expect(v[0].gate).toBe("expansion");
+    expect(v[0]!.gate).toBe("expansion");
   });
 
   it("flags a ui-label that ballooned in word count", () => {

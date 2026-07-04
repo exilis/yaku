@@ -96,6 +96,7 @@ yaku/
 ### Task 1: Root workspace setup
 
 **Files:**
+
 - Create: `package.json`
 - Create: `pnpm-workspace.yaml`
 - Create: `tsconfig.base.json`
@@ -192,6 +193,7 @@ git commit -m "chore: scaffold yaku monorepo workspace"
 ### Task 2: Core package skeleton
 
 **Files:**
+
 - Create: `packages/core/package.json`
 - Create: `packages/core/tsconfig.json`
 - Create: `packages/core/src/index.ts`
@@ -260,6 +262,7 @@ git commit -m "chore(core): scaffold @yaku/core package"
 ### Task 3: Segment & glossary schemas
 
 **Files:**
+
 - Create: `packages/core/src/schemas/segment.ts`
 - Test: `packages/core/src/schemas/segment.test.ts`
 
@@ -279,7 +282,14 @@ describe("SegmentSchema", () => {
     const r = SegmentSchema.safeParse({
       id: "body",
       text: "Welcome",
-      metadata: { role: "body", group: "g1", order: 1, maxChars: 100, doNotTranslate: false, notes: "formal" },
+      metadata: {
+        role: "body",
+        group: "g1",
+        order: 1,
+        maxChars: 100,
+        doNotTranslate: false,
+        notes: "formal",
+      },
     });
     expect(r.success).toBe(true);
   });
@@ -292,10 +302,18 @@ describe("SegmentSchema", () => {
 
 describe("GlossaryEntrySchema", () => {
   it("accepts a do-not-translate term (no target)", () => {
-    expect(GlossaryEntrySchema.safeParse({ source: "Acme" }).success).toBe(true);
+    expect(GlossaryEntrySchema.safeParse({ source: "Acme" }).success).toBe(
+      true,
+    );
   });
   it("accepts a forced mapping scoped to a language", () => {
-    expect(GlossaryEntrySchema.safeParse({ source: "Sign in", target: "ログイン", lang: "ja" }).success).toBe(true);
+    expect(
+      GlossaryEntrySchema.safeParse({
+        source: "Sign in",
+        target: "ログイン",
+        lang: "ja",
+      }).success,
+    ).toBe(true);
   });
 });
 ```
@@ -358,6 +376,7 @@ git commit -m "feat(core): segment and glossary schemas"
 ### Task 4: Config schema, defaults, and resolution
 
 **Files:**
+
 - Create: `packages/core/src/schemas/config.ts`
 - Test: `packages/core/src/schemas/config.test.ts`
 
@@ -365,7 +384,11 @@ git commit -m "feat(core): segment and glossary schemas"
 
 ```typescript
 import { describe, it, expect } from "vitest";
-import { TranslationConfigSchema, DEFAULT_CONFIG, resolveConfig } from "./config.js";
+import {
+  TranslationConfigSchema,
+  DEFAULT_CONFIG,
+  resolveConfig,
+} from "./config.js";
 
 describe("config", () => {
   it("parses an empty config and applies defaults", () => {
@@ -426,7 +449,10 @@ const ModelsSchema = z
 
 const baseShape = {
   maxIterations: z.number().int().positive().default(3),
-  reviewer: z.object({ enabled: z.boolean().default(true) }).strict().default({}),
+  reviewer: z
+    .object({ enabled: z.boolean().default(true) })
+    .strict()
+    .default({}),
   backTranslation: z
     .object({
       enabled: z.boolean().default(false),
@@ -469,7 +495,9 @@ export const TranslationConfigSchema = z
 export type TranslationConfig = z.infer<typeof TranslationConfigSchema>;
 export type PartialConfig = z.infer<typeof PartialConfigSchema>;
 
-export const DEFAULT_CONFIG: TranslationConfig = TranslationConfigSchema.parse({});
+export const DEFAULT_CONFIG: TranslationConfig = TranslationConfigSchema.parse(
+  {},
+);
 
 /**
  * Resolve effective config. Pass a raw/partial request config to merge over
@@ -478,7 +506,7 @@ export const DEFAULT_CONFIG: TranslationConfig = TranslationConfigSchema.parse({
  */
 export function resolveConfig(
   input: Partial<TranslationConfig> = {},
-  lang?: string
+  lang?: string,
 ): TranslationConfig {
   const merged = TranslationConfigSchema.parse({ ...DEFAULT_CONFIG, ...input });
   if (!lang || !merged.perLanguage?.[lang]) return merged;
@@ -502,6 +530,7 @@ git commit -m "feat(core): config schema, defaults, resolution"
 ### Task 5: Request schema
 
 **Files:**
+
 - Create: `packages/core/src/schemas/request.ts`
 - Test: `packages/core/src/schemas/request.test.ts`
 
@@ -525,7 +554,11 @@ describe("TranslationRequestSchema", () => {
     const r = TranslationRequestSchema.safeParse({
       sourceLang: "auto",
       targetLangs: ["ja", "ko", "fr"],
-      document: { id: "page1", segments: [{ id: "t", text: "Hi" }], context: "A landing page" },
+      document: {
+        id: "page1",
+        segments: [{ id: "t", text: "Hi" }],
+        context: "A landing page",
+      },
       glossary: [{ source: "Acme" }],
       config: { maxIterations: 2 },
     });
@@ -545,7 +578,12 @@ describe("TranslationRequestSchema", () => {
     const r = TranslationRequestSchema.safeParse({
       sourceLang: "en",
       targetLangs: ["ja"],
-      document: { segments: [{ id: "t", text: "a" }, { id: "t", text: "b" }] },
+      document: {
+        segments: [
+          { id: "t", text: "a" },
+          { id: "t", text: "b" },
+        ],
+      },
     });
     expect(r.success).toBe(false);
   });
@@ -570,10 +608,9 @@ const DocumentSchema = z
     segments: z
       .array(SegmentSchema)
       .min(1)
-      .refine(
-        (segs) => new Set(segs.map((s) => s.id)).size === segs.length,
-        { message: "segment ids must be unique" }
-      ),
+      .refine((segs) => new Set(segs.map((s) => s.id)).size === segs.length, {
+        message: "segment ids must be unique",
+      }),
     context: z.string().optional(),
   })
   .strict();
@@ -607,6 +644,7 @@ git commit -m "feat(core): translation request schema"
 ### Task 6: Response schema + index re-exports
 
 **Files:**
+
 - Create: `packages/core/src/schemas/response.ts`
 - Create: `packages/core/src/schemas/index.ts`
 - Test: `packages/core/src/schemas/response.test.ts`
@@ -636,17 +674,47 @@ describe("response schemas", () => {
         {
           targetLang: "ja",
           status: "ok",
-          segments: [{ id: "t", translatedText: "やあ", status: "translated", sourceHash: "h" }],
-          summary: { total: 1, translated: 1, reused: 0, unchanged: 0, failed: 0, skipped: 0, iterationsTotal: 1, cost: { inputTokens: 10, outputTokens: 5 } },
+          segments: [
+            {
+              id: "t",
+              translatedText: "やあ",
+              status: "translated",
+              sourceHash: "h",
+            },
+          ],
+          summary: {
+            total: 1,
+            translated: 1,
+            reused: 0,
+            unchanged: 0,
+            failed: 0,
+            skipped: 0,
+            iterationsTotal: 1,
+            cost: { inputTokens: 10, outputTokens: 5 },
+          },
         },
       ],
-      summary: { total: 1, translated: 1, reused: 0, unchanged: 0, failed: 0, skipped: 0, iterationsTotal: 1, cost: { inputTokens: 10, outputTokens: 5 } },
+      summary: {
+        total: 1,
+        translated: 1,
+        reused: 0,
+        unchanged: 0,
+        failed: 0,
+        skipped: 0,
+        iterationsTotal: 1,
+        cost: { inputTokens: 10, outputTokens: 5 },
+      },
     });
     expect(r.success).toBe(true);
   });
 
   it("rejects an invalid status", () => {
-    const r = SegmentResultSchema.safeParse({ id: "t", translatedText: "x", status: "bogus", sourceHash: "h" });
+    const r = SegmentResultSchema.safeParse({
+      id: "t",
+      translatedText: "x",
+      status: "bogus",
+      sourceHash: "h",
+    });
     expect(r.success).toBe(false);
   });
 });
@@ -754,6 +822,7 @@ git commit -m "feat(core): response schemas + schema index"
 ### Task 7: sourceHash (stable, language-independent)
 
 **Files:**
+
 - Create: `packages/core/src/util/hash.ts`
 - Test: `packages/core/src/util/hash.test.ts`
 
@@ -807,6 +876,7 @@ git commit -m "feat(core): stable sourceHash util"
 ### Task 8: Gate types
 
 **Files:**
+
 - Create: `packages/core/src/gates/types.ts`
 
 - [ ] **Step 1: Write the types (no test; consumed by later tested tasks)**
@@ -817,11 +887,11 @@ import type { Segment, GlossaryEntry } from "../schemas/index.js";
 /** A group of segments translated together for context. */
 export interface AssembledGroup {
   groupKey: string;
-  segments: Segment[];          // ordered
+  segments: Segment[]; // ordered
   targetLang: string;
   sourceLang: string;
-  glossary: GlossaryEntry[];    // resolved for this target lang
-  context?: string;             // caller-provided background
+  glossary: GlossaryEntry[]; // resolved for this target lang
+  context?: string; // caller-provided background
 }
 
 /** Draft (or revision) output: segmentId -> translated text. */
@@ -856,6 +926,7 @@ git commit -m "feat(core): gate types"
 ### Task 9: Placeholder preservation gate
 
 **Files:**
+
 - Create: `packages/core/src/gates/placeholders.ts`
 - Test: `packages/core/src/gates/placeholders.test.ts`
 
@@ -868,7 +939,10 @@ import type { AssembledGroup } from "./types.js";
 
 function group(segText: string): AssembledGroup {
   return {
-    groupKey: "g", targetLang: "ja", sourceLang: "en", glossary: [],
+    groupKey: "g",
+    targetLang: "ja",
+    sourceLang: "en",
+    glossary: [],
     segments: [{ id: "s1", text: segText }],
   };
 }
@@ -882,18 +956,24 @@ describe("placeholderGate", () => {
   });
 
   it("flags a missing {curly} placeholder", () => {
-    const v = placeholderGate.check(group("Hi {name}"), { translations: { s1: "こんにちは" } });
+    const v = placeholderGate.check(group("Hi {name}"), {
+      translations: { s1: "こんにちは" },
+    });
     expect(v).toHaveLength(1);
     expect(v[0]!.segmentId).toBe("s1");
   });
 
   it("flags a missing {{double}} placeholder", () => {
-    const v = placeholderGate.check(group("Total: {{count}}"), { translations: { s1: "合計:" } });
+    const v = placeholderGate.check(group("Total: {{count}}"), {
+      translations: { s1: "合計:" },
+    });
     expect(v).toHaveLength(1);
   });
 
   it("flags a missing %s placeholder", () => {
-    const v = placeholderGate.check(group("%s left"), { translations: { s1: "残り" } });
+    const v = placeholderGate.check(group("%s left"), {
+      translations: { s1: "残り" },
+    });
     expect(v).toHaveLength(1);
   });
 });
@@ -965,6 +1045,7 @@ git commit -m "feat(core): placeholder preservation gate"
 ### Task 10: Markup integrity gate
 
 **Files:**
+
 - Create: `packages/core/src/gates/markup.ts`
 - Test: `packages/core/src/gates/markup.test.ts`
 
@@ -976,7 +1057,13 @@ import { markupGate } from "./markup.js";
 import type { AssembledGroup } from "./types.js";
 
 function group(text: string): AssembledGroup {
-  return { groupKey: "g", targetLang: "ja", sourceLang: "en", glossary: [], segments: [{ id: "s1", text }] };
+  return {
+    groupKey: "g",
+    targetLang: "ja",
+    sourceLang: "en",
+    glossary: [],
+    segments: [{ id: "s1", text }],
+  };
 }
 
 describe("markupGate", () => {
@@ -987,11 +1074,15 @@ describe("markupGate", () => {
     expect(v).toHaveLength(0);
   });
   it("flags a dropped tag", () => {
-    const v = markupGate.check(group("<b>Bold</b>"), { translations: { s1: "太字" } });
+    const v = markupGate.check(group("<b>Bold</b>"), {
+      translations: { s1: "太字" },
+    });
     expect(v).toHaveLength(1);
   });
   it("ignores segments with no markup", () => {
-    const v = markupGate.check(group("plain"), { translations: { s1: "プレーン" } });
+    const v = markupGate.check(group("plain"), {
+      translations: { s1: "プレーン" },
+    });
     expect(v).toHaveLength(0);
   });
 });
@@ -1051,6 +1142,7 @@ git commit -m "feat(core): markup integrity gate"
 ### Task 11: Glossary gate
 
 **Files:**
+
 - Create: `packages/core/src/gates/glossary-gate.ts`
 - Test: `packages/core/src/gates/glossary-gate.test.ts`
 
@@ -1061,14 +1153,26 @@ import { describe, it, expect } from "vitest";
 import { glossaryGate } from "./glossary-gate.js";
 import type { AssembledGroup } from "./types.js";
 
-function group(text: string, glossary: AssembledGroup["glossary"], tr: string): AssembledGroup {
-  return { groupKey: "g", targetLang: "ja", sourceLang: "en", glossary, segments: [{ id: "s1", text }] };
+function group(
+  text: string,
+  glossary: AssembledGroup["glossary"],
+  tr: string,
+): AssembledGroup {
+  return {
+    groupKey: "g",
+    targetLang: "ja",
+    sourceLang: "en",
+    glossary,
+    segments: [{ id: "s1", text }],
+  };
 }
 
 describe("glossaryGate", () => {
   it("passes when do-not-translate term is kept verbatim", () => {
     const g = group("Welcome to Acme", [{ source: "Acme" }], "");
-    const v = glossaryGate.check(g, { translations: { s1: "Acme へようこそ" } });
+    const v = glossaryGate.check(g, {
+      translations: { s1: "Acme へようこそ" },
+    });
     expect(v).toHaveLength(0);
   });
   it("flags a do-not-translate term that was translated away", () => {
@@ -1077,12 +1181,20 @@ describe("glossaryGate", () => {
     expect(v).toHaveLength(1);
   });
   it("flags a forced mapping not applied", () => {
-    const g = group("Sign in", [{ source: "Sign in", target: "ログイン", lang: "ja" }], "");
+    const g = group(
+      "Sign in",
+      [{ source: "Sign in", target: "ログイン", lang: "ja" }],
+      "",
+    );
     const v = glossaryGate.check(g, { translations: { s1: "サインイン" } });
     expect(v).toHaveLength(1);
   });
   it("passes a forced mapping that was applied", () => {
-    const g = group("Sign in", [{ source: "Sign in", target: "ログイン", lang: "ja" }], "");
+    const g = group(
+      "Sign in",
+      [{ source: "Sign in", target: "ログイン", lang: "ja" }],
+      "",
+    );
     const v = glossaryGate.check(g, { translations: { s1: "ログイン" } });
     expect(v).toHaveLength(0);
   });
@@ -1106,7 +1218,11 @@ export const glossaryGate: Gate = {
     for (const seg of group.segments) {
       const translated = draft.translations[seg.id] ?? "";
       for (const entry of group.glossary) {
-        const sourceHasTerm = contains(seg.text, entry.source, entry.caseSensitive);
+        const sourceHasTerm = contains(
+          seg.text,
+          entry.source,
+          entry.caseSensitive,
+        );
         if (!sourceHasTerm) continue;
         if (entry.target) {
           // forced mapping: target text must contain the target term
@@ -1133,7 +1249,11 @@ export const glossaryGate: Gate = {
   },
 };
 
-function contains(haystack: string, needle: string, caseSensitive?: boolean): boolean {
+function contains(
+  haystack: string,
+  needle: string,
+  caseSensitive?: boolean,
+): boolean {
   if (caseSensitive) return haystack.includes(needle);
   return haystack.toLowerCase().includes(needle.toLowerCase());
 }
@@ -1154,6 +1274,7 @@ git commit -m "feat(core): glossary enforcement gate"
 ### Task 12: Length gate
 
 **Files:**
+
 - Create: `packages/core/src/gates/length.ts`
 - Test: `packages/core/src/gates/length.test.ts`
 
@@ -1166,21 +1287,36 @@ import type { AssembledGroup } from "./types.js";
 
 function group(maxChars: number | undefined, tr: string): AssembledGroup {
   return {
-    groupKey: "g", targetLang: "ja", sourceLang: "en", glossary: [],
-    segments: [{ id: "s1", text: "src", metadata: maxChars === undefined ? {} : { maxChars } }],
+    groupKey: "g",
+    targetLang: "ja",
+    sourceLang: "en",
+    glossary: [],
+    segments: [
+      {
+        id: "s1",
+        text: "src",
+        metadata: maxChars === undefined ? {} : { maxChars },
+      },
+    ],
   };
 }
 
 describe("lengthGate", () => {
   it("passes within maxChars", () => {
-    expect(lengthGate.check(group(10, ""), { translations: { s1: "12345" } })).toHaveLength(0);
+    expect(
+      lengthGate.check(group(10, ""), { translations: { s1: "12345" } }),
+    ).toHaveLength(0);
   });
   it("flags exceeding maxChars", () => {
     const v = lengthGate.check(group(3, ""), { translations: { s1: "12345" } });
     expect(v).toHaveLength(1);
   });
   it("ignores segments without maxChars", () => {
-    expect(lengthGate.check(group(undefined, ""), { translations: { s1: "very long text here" } })).toHaveLength(0);
+    expect(
+      lengthGate.check(group(undefined, ""), {
+        translations: { s1: "very long text here" },
+      }),
+    ).toHaveLength(0);
   });
 });
 ```
@@ -1231,6 +1367,7 @@ git commit -m "feat(core): length bound gate"
 ### Task 13: Leftover-source gate + gate registry
 
 **Files:**
+
 - Create: `packages/core/src/gates/leftover.ts`
 - Create: `packages/core/src/gates/index.ts`
 - Test: `packages/core/src/gates/leftover.test.ts`
@@ -1239,30 +1376,46 @@ git commit -m "feat(core): length bound gate"
 - [ ] **Step 1: Write the failing tests**
 
 `leftover.test.ts`:
+
 ```typescript
 import { describe, it, expect } from "vitest";
 import { leftoverGate } from "./leftover.js";
 import type { AssembledGroup } from "./types.js";
 
 function group(src: string, tr: string): AssembledGroup {
-  return { groupKey: "g", targetLang: "ja", sourceLang: "en", glossary: [], segments: [{ id: "s1", text: src }] };
+  return {
+    groupKey: "g",
+    targetLang: "ja",
+    sourceLang: "en",
+    glossary: [],
+    segments: [{ id: "s1", text: src }],
+  };
 }
 
 describe("leftoverGate", () => {
   it("passes when target differs from source", () => {
-    expect(leftoverGate.check(group("Hello world", ""), { translations: { s1: "こんにちは世界" } })).toHaveLength(0);
+    expect(
+      leftoverGate.check(group("Hello world", ""), {
+        translations: { s1: "こんにちは世界" },
+      }),
+    ).toHaveLength(0);
   });
   it("flags target identical to a multi-word source", () => {
-    const v = leftoverGate.check(group("Hello world friend", ""), { translations: { s1: "Hello world friend" } });
+    const v = leftoverGate.check(group("Hello world friend", ""), {
+      translations: { s1: "Hello world friend" },
+    });
     expect(v).toHaveLength(1);
   });
   it("ignores short/identifier-like sources", () => {
-    expect(leftoverGate.check(group("OK", ""), { translations: { s1: "OK" } })).toHaveLength(0);
+    expect(
+      leftoverGate.check(group("OK", ""), { translations: { s1: "OK" } }),
+    ).toHaveLength(0);
   });
 });
 ```
 
 `index.test.ts`:
+
 ```typescript
 import { describe, it, expect } from "vitest";
 import { runGates, GATES } from "./index.js";
@@ -1270,11 +1423,20 @@ import type { AssembledGroup } from "./types.js";
 
 describe("runGates", () => {
   it("includes all five built-in gates", () => {
-    expect(GATES.map((g) => g.name)).toEqual(["placeholders", "markup", "glossary", "length", "leftover"]);
+    expect(GATES.map((g) => g.name)).toEqual([
+      "placeholders",
+      "markup",
+      "glossary",
+      "length",
+      "leftover",
+    ]);
   });
   it("aggregates violations across gates", () => {
     const g: AssembledGroup = {
-      groupKey: "g", targetLang: "ja", sourceLang: "en", glossary: [],
+      groupKey: "g",
+      targetLang: "ja",
+      sourceLang: "en",
+      glossary: [],
       segments: [{ id: "s1", text: "Hi {name}", metadata: { maxChars: 2 } }],
     };
     const v = runGates(g, { translations: { s1: "こんにちは" } }); // missing placeholder + too long
@@ -1318,7 +1480,12 @@ export const leftoverGate: Gate = {
 - [ ] **Step 4: Write `index.ts`**
 
 ```typescript
-import type { Gate, GateViolation, AssembledGroup, DraftResult } from "./types.js";
+import type {
+  Gate,
+  GateViolation,
+  AssembledGroup,
+  DraftResult,
+} from "./types.js";
 import { placeholderGate } from "./placeholders.js";
 import { markupGate } from "./markup.js";
 import { glossaryGate } from "./glossary-gate.js";
@@ -1326,13 +1493,27 @@ import { lengthGate } from "./length.js";
 import { leftoverGate } from "./leftover.js";
 
 // Cheap-first order.
-export const GATES: Gate[] = [placeholderGate, markupGate, glossaryGate, lengthGate, leftoverGate];
+export const GATES: Gate[] = [
+  placeholderGate,
+  markupGate,
+  glossaryGate,
+  lengthGate,
+  leftoverGate,
+];
 
-export function runGates(group: AssembledGroup, draft: DraftResult): GateViolation[] {
+export function runGates(
+  group: AssembledGroup,
+  draft: DraftResult,
+): GateViolation[] {
   return GATES.flatMap((gate) => gate.check(group, draft));
 }
 
-export type { Gate, GateViolation, AssembledGroup, DraftResult } from "./types.js";
+export type {
+  Gate,
+  GateViolation,
+  AssembledGroup,
+  DraftResult,
+} from "./types.js";
 ```
 
 - [ ] **Step 5: Run tests to verify they pass**
@@ -1354,6 +1535,7 @@ git commit -m "feat(core): leftover gate + gate registry"
 ### Task 14: Glossary resolution (global + per-language)
 
 **Files:**
+
 - Create: `packages/core/src/glossary/glossary.ts`
 - Test: `packages/core/src/glossary/glossary.test.ts`
 
@@ -1365,16 +1547,20 @@ import { resolveGlossary } from "./glossary.js";
 import type { GlossaryEntry } from "../schemas/index.js";
 
 const g: GlossaryEntry[] = [
-  { source: "Acme" },                                    // global do-not-translate
+  { source: "Acme" }, // global do-not-translate
   { source: "Sign in", target: "ログイン", lang: "ja" }, // ja-only forced mapping
-  { source: "Sign in", target: "로그인", lang: "ko" },   // ko-only forced mapping
+  { source: "Sign in", target: "로그인", lang: "ko" }, // ko-only forced mapping
 ];
 
 describe("resolveGlossary", () => {
   it("includes global entries and the matching-language entries", () => {
     const ja = resolveGlossary(g, "ja");
     expect(ja).toContainEqual({ source: "Acme" });
-    expect(ja).toContainEqual({ source: "Sign in", target: "ログイン", lang: "ja" });
+    expect(ja).toContainEqual({
+      source: "Sign in",
+      target: "ログイン",
+      lang: "ja",
+    });
     expect(ja.find((e) => e.lang === "ko")).toBeUndefined();
   });
   it("returns only global when language has no specific entries", () => {
@@ -1401,7 +1587,7 @@ import type { GlossaryEntry } from "../schemas/index.js";
  *  all global entries (no lang) plus entries scoped to this lang. */
 export function resolveGlossary(
   glossary: GlossaryEntry[] | undefined,
-  targetLang: string
+  targetLang: string,
 ): GlossaryEntry[] {
   if (!glossary) return [];
   return glossary.filter((e) => e.lang === undefined || e.lang === targetLang);
@@ -1423,6 +1609,7 @@ git commit -m "feat(core): glossary resolution (global + per-language)"
 ### Task 15: Segment assembly & de-assembly
 
 **Files:**
+
 - Create: `packages/core/src/assembly/assemble.ts`
 - Test: `packages/core/src/assembly/assemble.test.ts`
 
@@ -1434,8 +1621,16 @@ import { groupSegments } from "./assemble.js";
 import type { Segment } from "../schemas/index.js";
 
 const segs: Segment[] = [
-  { id: "title", text: "Welcome", metadata: { group: "hero", order: 0, role: "title" } },
-  { id: "sub", text: "Get started today", metadata: { group: "hero", order: 1, role: "body" } },
+  {
+    id: "title",
+    text: "Welcome",
+    metadata: { group: "hero", order: 0, role: "title" },
+  },
+  {
+    id: "sub",
+    text: "Get started today",
+    metadata: { group: "hero", order: 1, role: "body" },
+  },
   { id: "footer", text: "Contact us", metadata: { group: "foot", order: 0 } },
   { id: "loose", text: "Hi" }, // no group
 ];
@@ -1493,15 +1688,20 @@ export function groupSegments(segments: Segment[]): SegmentGroup[] {
 
   const result: SegmentGroup[] = [];
   for (const [key, segs] of grouped) {
-    const sorted = [...segs].sort((a, b) => (a.metadata?.order ?? 0) - (b.metadata?.order ?? 0));
+    const sorted = [...segs].sort(
+      (a, b) => (a.metadata?.order ?? 0) - (b.metadata?.order ?? 0),
+    );
     const groupKey = key.startsWith("__single__:") ? sorted[0]!.id : key;
     result.push({ groupKey, segments: sorted });
   }
   // Stable order across groups by first-seen index.
   result.sort((a, b) => {
-    const ka = a.groupKey, kb = b.groupKey;
-    return (order.get(a.segments[0]!.metadata?.group ?? `__single__:${ka}`) ?? 0)
-         - (order.get(b.segments[0]!.metadata?.group ?? `__single__:${kb}`) ?? 0);
+    const ka = a.groupKey,
+      kb = b.groupKey;
+    return (
+      (order.get(a.segments[0]!.metadata?.group ?? `__single__:${ka}`) ?? 0) -
+      (order.get(b.segments[0]!.metadata?.group ?? `__single__:${kb}`) ?? 0)
+    );
   });
   return result;
 }
@@ -1526,6 +1726,7 @@ git commit -m "feat(core): segment grouping/assembly"
 ### Task 16: Provider types + retry wrapper
 
 **Files:**
+
 - Create: `packages/core/src/providers/types.ts`
 - Create: `packages/core/src/providers/retry.ts`
 - Test: `packages/core/src/providers/retry.test.ts`
@@ -1559,7 +1760,10 @@ export interface LLMProvider {
 
 export interface EmbeddingProvider {
   name: string;
-  embed(texts: string[], model: string): Promise<{ vectors: number[][]; usage: TokenUsage }>;
+  embed(
+    texts: string[],
+    model: string,
+  ): Promise<{ vectors: number[][]; usage: TokenUsage }>;
 }
 ```
 
@@ -1576,13 +1780,18 @@ describe("withRetry", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
   it("retries on failure then succeeds", async () => {
-    const fn = vi.fn().mockRejectedValueOnce(new Error("rate limit")).mockResolvedValue("ok");
+    const fn = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("rate limit"))
+      .mockResolvedValue("ok");
     expect(await withRetry(fn, { retries: 3, baseDelayMs: 1 })).toBe("ok");
     expect(fn).toHaveBeenCalledTimes(2);
   });
   it("throws after exhausting retries", async () => {
     const fn = vi.fn().mockRejectedValue(new Error("boom"));
-    await expect(withRetry(fn, { retries: 2, baseDelayMs: 1 })).rejects.toThrow("boom");
+    await expect(withRetry(fn, { retries: 2, baseDelayMs: 1 })).rejects.toThrow(
+      "boom",
+    );
     expect(fn).toHaveBeenCalledTimes(3); // initial + 2 retries
   });
 });
@@ -1607,7 +1816,7 @@ function sleep(ms: number): Promise<void> {
 
 export async function withRetry<T>(
   fn: () => Promise<T>,
-  opts: RetryOptions = { retries: 3, baseDelayMs: 500 }
+  opts: RetryOptions = { retries: 3, baseDelayMs: 500 },
 ): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= opts.retries; attempt++) {
@@ -1639,6 +1848,7 @@ git commit -m "feat(core): provider types + retry wrapper"
 ### Task 17: Mock provider (for tests)
 
 **Files:**
+
 - Create: `packages/core/src/providers/mock.ts`
 - Test: `packages/core/src/providers/mock.test.ts`
 
@@ -1654,22 +1864,49 @@ const schema = z.object({ translations: z.record(z.string(), z.string()) });
 describe("MockProvider", () => {
   it("returns scripted responses in order per role", async () => {
     const p = new MockProvider({
-      translator: [{ translations: { s1: "draft1" } }, { translations: { s1: "draft2" } }],
+      translator: [
+        { translations: { s1: "draft1" } },
+        { translations: { s1: "draft2" } },
+      ],
     });
-    const r1 = await p.complete({ role: "translator", system: "", prompt: "", schema, model: "m" });
-    const r2 = await p.complete({ role: "translator", system: "", prompt: "", schema, model: "m" });
+    const r1 = await p.complete({
+      role: "translator",
+      system: "",
+      prompt: "",
+      schema,
+      model: "m",
+    });
+    const r2 = await p.complete({
+      role: "translator",
+      system: "",
+      prompt: "",
+      schema,
+      model: "m",
+    });
     expect(r1.value.translations.s1).toBe("draft1");
     expect(r2.value.translations.s1).toBe("draft2");
   });
   it("reports usage", async () => {
     const p = new MockProvider({ translator: [{ translations: { s1: "x" } }] });
-    const r = await p.complete({ role: "translator", system: "", prompt: "", schema, model: "m" });
+    const r = await p.complete({
+      role: "translator",
+      system: "",
+      prompt: "",
+      schema,
+      model: "m",
+    });
     expect(r.usage.inputTokens).toBeGreaterThanOrEqual(0);
   });
   it("throws when a role runs out of scripted responses", async () => {
     const p = new MockProvider({ translator: [] });
     await expect(
-      p.complete({ role: "translator", system: "", prompt: "", schema, model: "m" })
+      p.complete({
+        role: "translator",
+        system: "",
+        prompt: "",
+        schema,
+        model: "m",
+      }),
     ).rejects.toThrow(/no scripted/i);
   });
 });
@@ -1683,7 +1920,12 @@ Expected: FAIL.
 - [ ] **Step 3: Write minimal implementation**
 
 ```typescript
-import type { LLMProvider, CompleteArgs, LLMRole, TokenUsage } from "./types.js";
+import type {
+  LLMProvider,
+  CompleteArgs,
+  LLMRole,
+  TokenUsage,
+} from "./types.js";
 
 type Script = Partial<Record<LLMRole, unknown[]>>;
 
@@ -1699,15 +1941,23 @@ export class MockProvider implements LLMProvider {
     }
   }
 
-  async complete<T>(args: CompleteArgs<T>): Promise<{ value: T; usage: TokenUsage }> {
+  async complete<T>(
+    args: CompleteArgs<T>,
+  ): Promise<{ value: T; usage: TokenUsage }> {
     this.calls.push({ role: args.role, prompt: args.prompt });
     const q = this.queues.get(args.role);
     if (!q || q.length === 0) {
-      throw new Error(`MockProvider: no scripted response for role "${args.role}"`);
+      throw new Error(
+        `MockProvider: no scripted response for role "${args.role}"`,
+      );
     }
     const raw = q.shift();
     const value = args.schema.parse(raw); // validate against the demanded schema
-    const usage: TokenUsage = { inputTokens: args.prompt.length, outputTokens: 1, usd: 0 };
+    const usage: TokenUsage = {
+      inputTokens: args.prompt.length,
+      outputTokens: 1,
+      usd: 0,
+    };
     return { value, usage };
   }
 }
@@ -1728,6 +1978,7 @@ git commit -m "feat(core): mock LLM provider for tests"
 ### Task 18: OpenAI provider adapter
 
 **Files:**
+
 - Modify: `packages/core/package.json` (add `openai` dependency)
 - Create: `packages/core/src/providers/openai.ts`
 - Test: `packages/core/src/providers/openai.test.ts`
@@ -1735,9 +1986,11 @@ git commit -m "feat(core): mock LLM provider for tests"
 - [ ] **Step 1: Add dependency**
 
 Edit `packages/core/package.json` dependencies to add:
+
 ```json
 "openai": "^4.67.0"
 ```
+
 Run: `pnpm install`
 
 - [ ] **Step 2: Write the failing test (uses a stubbed client, no network)**
@@ -1755,14 +2008,26 @@ describe("OpenAIProvider", () => {
       chat: {
         completions: {
           create: vi.fn().mockResolvedValue({
-            choices: [{ message: { content: JSON.stringify({ translations: { s1: "やあ" } }) } }],
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({ translations: { s1: "やあ" } }),
+                },
+              },
+            ],
             usage: { prompt_tokens: 12, completion_tokens: 4 },
           }),
         },
       },
     };
     const p = new OpenAIProvider({ client: fakeClient as any });
-    const r = await p.complete({ role: "translator", system: "sys", prompt: "p", schema, model: "gpt-4o" });
+    const r = await p.complete({
+      role: "translator",
+      system: "sys",
+      prompt: "p",
+      schema,
+      model: "gpt-4o",
+    });
     expect(r.value.translations.s1).toBe("やあ");
     expect(r.usage.inputTokens).toBe(12);
     expect(r.usage.outputTokens).toBe(4);
@@ -1779,9 +2044,18 @@ describe("OpenAIProvider", () => {
         },
       },
     };
-    const p = new OpenAIProvider({ client: fakeClient as any, parseRetries: 1 });
+    const p = new OpenAIProvider({
+      client: fakeClient as any,
+      parseRetries: 1,
+    });
     await expect(
-      p.complete({ role: "translator", system: "sys", prompt: "p", schema, model: "gpt-4o" })
+      p.complete({
+        role: "translator",
+        system: "sys",
+        prompt: "p",
+        schema,
+        model: "gpt-4o",
+      }),
     ).rejects.toThrow();
   });
 });
@@ -1811,11 +2085,15 @@ export class OpenAIProvider implements LLMProvider {
   private parseRetries: number;
 
   constructor(opts: OpenAIProviderOptions = {}) {
-    this.client = opts.client ?? new OpenAI({ apiKey: opts.apiKey ?? process.env.OPENAI_API_KEY });
+    this.client =
+      opts.client ??
+      new OpenAI({ apiKey: opts.apiKey ?? process.env.OPENAI_API_KEY });
     this.parseRetries = opts.parseRetries ?? 1;
   }
 
-  async complete<T>(args: CompleteArgs<T>): Promise<{ value: T; usage: TokenUsage }> {
+  async complete<T>(
+    args: CompleteArgs<T>,
+  ): Promise<{ value: T; usage: TokenUsage }> {
     let lastErr: unknown;
     for (let attempt = 0; attempt <= this.parseRetries; attempt++) {
       const res = await withRetry(() =>
@@ -1833,7 +2111,7 @@ export class OpenAIProvider implements LLMProvider {
                   : `${args.prompt}\n\nIMPORTANT: respond with ONLY valid JSON matching the requested schema.`,
             },
           ],
-        })
+        }),
       );
       const content = res.choices[0]?.message?.content ?? "";
       const usage: TokenUsage = {
@@ -1847,7 +2125,9 @@ export class OpenAIProvider implements LLMProvider {
         lastErr = err;
       }
     }
-    throw new Error(`OpenAIProvider: failed to parse response into schema: ${String(lastErr)}`);
+    throw new Error(
+      `OpenAIProvider: failed to parse response into schema: ${String(lastErr)}`,
+    );
   }
 }
 ```
@@ -1871,6 +2151,7 @@ git commit -m "feat(core): OpenAI provider adapter"
 ### Task 19: Cost accounting + budget
 
 **Files:**
+
 - Create: `packages/core/src/cost/budget.ts`
 - Test: `packages/core/src/cost/budget.test.ts`
 
@@ -1957,6 +2238,7 @@ git commit -m "feat(core): cost tracker + budget"
 ### Task 20: Trace builder
 
 **Files:**
+
 - Create: `packages/core/src/trace/trace.ts`
 - Test: `packages/core/src/trace/trace.test.ts`
 
@@ -1969,8 +2251,18 @@ import { GroupTrace } from "./trace.js";
 describe("GroupTrace", () => {
   it("records iterations and a stop reason", () => {
     const t = new GroupTrace("hero", "ja");
-    t.iteration({ draft: { s1: "d1" }, gateViolations: ["x"], reviewerPassed: false, cost: { inputTokens: 1, outputTokens: 1 } });
-    t.iteration({ draft: { s1: "d2" }, gateViolations: [], reviewerPassed: true, cost: { inputTokens: 1, outputTokens: 1 } });
+    t.iteration({
+      draft: { s1: "d1" },
+      gateViolations: ["x"],
+      reviewerPassed: false,
+      cost: { inputTokens: 1, outputTokens: 1 },
+    });
+    t.iteration({
+      draft: { s1: "d2" },
+      gateViolations: [],
+      reviewerPassed: true,
+      cost: { inputTokens: 1, outputTokens: 1 },
+    });
     t.finish("accepted");
     const out = t.toJSON();
     expect(out.iterations).toHaveLength(2);
@@ -1991,7 +2283,11 @@ Expected: FAIL.
 ```typescript
 import type { Cost } from "../schemas/index.js";
 
-export type StopReason = "accepted" | "max-iterations" | "budget-hit" | "back-translation-ok";
+export type StopReason =
+  | "accepted"
+  | "max-iterations"
+  | "budget-hit"
+  | "back-translation-ok";
 
 export interface IterationTrace {
   draft: Record<string, string>;
@@ -2011,7 +2307,10 @@ export interface GroupTraceJSON {
 export class GroupTrace {
   private iterations: IterationTrace[] = [];
   private stopReason: StopReason = "accepted";
-  constructor(private groupKey: string, private targetLang: string) {}
+  constructor(
+    private groupKey: string,
+    private targetLang: string,
+  ) {}
 
   iteration(it: IterationTrace): void {
     this.iterations.push(it);
@@ -2054,6 +2353,7 @@ git commit -m "feat(core): group/document trace builder"
 ### Task 21: TM types + lexical fuzzy similarity
 
 **Files:**
+
 - Create: `packages/core/src/memory/types.ts`
 - Create: `packages/core/src/memory/fuzzy.ts`
 - Test: `packages/core/src/memory/fuzzy.test.ts`
@@ -2082,10 +2382,25 @@ export interface FuzzyOptions {
 }
 
 export interface TranslationMemory {
-  lookupExact(sourceText: string, sourceLang: string, targetLang: string, namespace?: string): Promise<TMEntry | null>;
-  lookupFuzzy(sourceText: string, sourceLang: string, targetLang: string, opts: FuzzyOptions, namespace?: string): Promise<TMMatch[]>;
+  lookupExact(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    namespace?: string,
+  ): Promise<TMEntry | null>;
+  lookupFuzzy(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    opts: FuzzyOptions,
+    namespace?: string,
+  ): Promise<TMMatch[]>;
   upsert(entry: TMEntry): Promise<void>;
-  invalidate(filter: { sourceLang?: string; targetLang?: string; namespace?: string }): Promise<void>;
+  invalidate(filter: {
+    sourceLang?: string;
+    targetLang?: string;
+    namespace?: string;
+  }): Promise<void>;
 }
 ```
 
@@ -2103,7 +2418,9 @@ describe("trigramSimilarity", () => {
     expect(trigramSimilarity("abcdef", "zyxwvu")).toBeLessThan(0.1);
   });
   it("is high for near-identical strings", () => {
-    expect(trigramSimilarity("hello world", "hello worlds")).toBeGreaterThan(0.7);
+    expect(trigramSimilarity("hello world", "hello worlds")).toBeGreaterThan(
+      0.7,
+    );
   });
 });
 ```
@@ -2150,6 +2467,7 @@ git commit -m "feat(core): TM types + lexical fuzzy similarity"
 ### Task 22: SQLite TM adapter
 
 **Files:**
+
 - Modify: `packages/core/package.json` (add `better-sqlite3`, dev `@types/better-sqlite3`)
 - Create: `packages/core/src/memory/sqlite.ts`
 - Test: `packages/core/src/memory/sqlite.test.ts`
@@ -2172,26 +2490,56 @@ function tm() {
 describe("SqliteTranslationMemory", () => {
   it("upserts and finds exact match", async () => {
     const m = tm();
-    await m.upsert({ sourceText: "Hello", sourceLang: "en", targetLang: "ja", translatedText: "やあ", sourceHash: "h" });
+    await m.upsert({
+      sourceText: "Hello",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "やあ",
+      sourceHash: "h",
+    });
     const got = await m.lookupExact("Hello", "en", "ja");
     expect(got?.translatedText).toBe("やあ");
   });
   it("scopes by namespace", async () => {
     const m = tm();
-    await m.upsert({ sourceText: "Hello", sourceLang: "en", targetLang: "ja", translatedText: "A", sourceHash: "h", namespace: "p1" });
+    await m.upsert({
+      sourceText: "Hello",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "A",
+      sourceHash: "h",
+      namespace: "p1",
+    });
     expect(await m.lookupExact("Hello", "en", "ja", "p2")).toBeNull();
-    expect((await m.lookupExact("Hello", "en", "ja", "p1"))?.translatedText).toBe("A");
+    expect(
+      (await m.lookupExact("Hello", "en", "ja", "p1"))?.translatedText,
+    ).toBe("A");
   });
   it("returns ranked fuzzy matches above threshold", async () => {
     const m = tm();
-    await m.upsert({ sourceText: "hello world", sourceLang: "en", targetLang: "ja", translatedText: "X", sourceHash: "h" });
-    const matches = await m.lookupFuzzy("hello worlds", "en", "ja", { threshold: 0.5, strategy: "lexical" });
+    await m.upsert({
+      sourceText: "hello world",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "X",
+      sourceHash: "h",
+    });
+    const matches = await m.lookupFuzzy("hello worlds", "en", "ja", {
+      threshold: 0.5,
+      strategy: "lexical",
+    });
     expect(matches.length).toBe(1);
     expect(matches[0]!.score).toBeGreaterThan(0.5);
   });
   it("invalidate removes entries by filter", async () => {
     const m = tm();
-    await m.upsert({ sourceText: "Hello", sourceLang: "en", targetLang: "ja", translatedText: "A", sourceHash: "h" });
+    await m.upsert({
+      sourceText: "Hello",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "A",
+      sourceHash: "h",
+    });
     await m.invalidate({ targetLang: "ja" });
     expect(await m.lookupExact("Hello", "en", "ja")).toBeNull();
   });
@@ -2207,7 +2555,12 @@ Expected: FAIL.
 
 ```typescript
 import Database from "better-sqlite3";
-import type { TranslationMemory, TMEntry, TMMatch, FuzzyOptions } from "./types.js";
+import type {
+  TranslationMemory,
+  TMEntry,
+  TMMatch,
+  FuzzyOptions,
+} from "./types.js";
 import { trigramSimilarity } from "./fuzzy.js";
 
 const NS = (ns?: string) => ns ?? "__global__";
@@ -2230,22 +2583,38 @@ export class SqliteTranslationMemory implements TranslationMemory {
     `);
   }
 
-  async lookupExact(sourceText: string, sourceLang: string, targetLang: string, namespace?: string): Promise<TMEntry | null> {
+  async lookupExact(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    namespace?: string,
+  ): Promise<TMEntry | null> {
     const row = this.db
-      .prepare(`SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=? AND source_text=?`)
+      .prepare(
+        `SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=? AND source_text=?`,
+      )
       .get(NS(namespace), sourceLang, targetLang, sourceText) as any;
     return row ? rowToEntry(row) : null;
   }
 
-  async lookupFuzzy(sourceText: string, sourceLang: string, targetLang: string, opts: FuzzyOptions, namespace?: string): Promise<TMMatch[]> {
+  async lookupFuzzy(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    opts: FuzzyOptions,
+    namespace?: string,
+  ): Promise<TMMatch[]> {
     if (opts.strategy === "off" || opts.strategy === "semantic") return []; // semantic handled by Postgres adapter
     const rows = this.db
-      .prepare(`SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=?`)
+      .prepare(
+        `SELECT * FROM tm WHERE namespace=? AND source_lang=? AND target_lang=?`,
+      )
       .all(NS(namespace), sourceLang, targetLang) as any[];
     const matches: TMMatch[] = [];
     for (const row of rows) {
       const score = trigramSimilarity(sourceText, row.source_text);
-      if (score >= opts.threshold) matches.push({ entry: rowToEntry(row), score });
+      if (score >= opts.threshold)
+        matches.push({ entry: rowToEntry(row), score });
     }
     matches.sort((a, b) => b.score - a.score);
     return opts.limit ? matches.slice(0, opts.limit) : matches;
@@ -2253,21 +2622,43 @@ export class SqliteTranslationMemory implements TranslationMemory {
 
   async upsert(entry: TMEntry): Promise<void> {
     this.db
-      .prepare(`
+      .prepare(
+        `
         INSERT INTO tm (namespace, source_lang, target_lang, source_text, translated_text, source_hash)
         VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(namespace, source_lang, target_lang, source_text)
         DO UPDATE SET translated_text=excluded.translated_text, source_hash=excluded.source_hash
-      `)
-      .run(NS(entry.namespace), entry.sourceLang, entry.targetLang, entry.sourceText, entry.translatedText, entry.sourceHash);
+      `,
+      )
+      .run(
+        NS(entry.namespace),
+        entry.sourceLang,
+        entry.targetLang,
+        entry.sourceText,
+        entry.translatedText,
+        entry.sourceHash,
+      );
   }
 
-  async invalidate(filter: { sourceLang?: string; targetLang?: string; namespace?: string }): Promise<void> {
+  async invalidate(filter: {
+    sourceLang?: string;
+    targetLang?: string;
+    namespace?: string;
+  }): Promise<void> {
     const clauses: string[] = [];
     const params: string[] = [];
-    if (filter.namespace !== undefined) { clauses.push("namespace=?"); params.push(NS(filter.namespace)); }
-    if (filter.sourceLang) { clauses.push("source_lang=?"); params.push(filter.sourceLang); }
-    if (filter.targetLang) { clauses.push("target_lang=?"); params.push(filter.targetLang); }
+    if (filter.namespace !== undefined) {
+      clauses.push("namespace=?");
+      params.push(NS(filter.namespace));
+    }
+    if (filter.sourceLang) {
+      clauses.push("source_lang=?");
+      params.push(filter.sourceLang);
+    }
+    if (filter.targetLang) {
+      clauses.push("target_lang=?");
+      params.push(filter.targetLang);
+    }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     this.db.prepare(`DELETE FROM tm ${where}`).run(...params);
   }
@@ -2300,6 +2691,7 @@ git commit -m "feat(core): SQLite translation memory adapter"
 ### Task 23: Postgres TM adapter (pgvector)
 
 **Files:**
+
 - Modify: `packages/core/package.json` (add `pg`, dev `@types/pg`)
 - Create: `packages/core/src/memory/postgres.ts`
 - Test: `packages/core/src/memory/postgres.test.ts`
@@ -2322,7 +2714,14 @@ function fakePool(rows: any[]) {
 describe("PostgresTranslationMemory", () => {
   it("lookupExact returns a parsed entry", async () => {
     const pool = fakePool([
-      { source_text: "Hello", source_lang: "en", target_lang: "ja", translated_text: "やあ", source_hash: "h", namespace: "__global__" },
+      {
+        source_text: "Hello",
+        source_lang: "en",
+        target_lang: "ja",
+        translated_text: "やあ",
+        source_hash: "h",
+        namespace: "__global__",
+      },
     ]);
     const m = new PostgresTranslationMemory({ pool, embeddingProvider: null });
     const got = await m.lookupExact("Hello", "en", "ja");
@@ -2331,13 +2730,22 @@ describe("PostgresTranslationMemory", () => {
   it("lookupFuzzy returns empty without embedding provider when strategy=semantic", async () => {
     const pool = fakePool([]);
     const m = new PostgresTranslationMemory({ pool, embeddingProvider: null });
-    const matches = await m.lookupFuzzy("Hello", "en", "ja", { threshold: 0.5, strategy: "semantic" });
+    const matches = await m.lookupFuzzy("Hello", "en", "ja", {
+      threshold: 0.5,
+      strategy: "semantic",
+    });
     expect(matches).toEqual([]);
   });
   it("upsert issues an INSERT ... ON CONFLICT query", async () => {
     const pool = fakePool([]);
     const m = new PostgresTranslationMemory({ pool, embeddingProvider: null });
-    await m.upsert({ sourceText: "Hi", sourceLang: "en", targetLang: "ja", translatedText: "やあ", sourceHash: "h" });
+    await m.upsert({
+      sourceText: "Hi",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "やあ",
+      sourceHash: "h",
+    });
     expect(pool.query).toHaveBeenCalled();
     const sql = pool.query.mock.calls.at(-1)![0] as string;
     expect(sql).toMatch(/INSERT INTO tm/i);
@@ -2355,7 +2763,12 @@ Expected: FAIL.
 
 ```typescript
 import type { Pool } from "pg";
-import type { TranslationMemory, TMEntry, TMMatch, FuzzyOptions } from "./types.js";
+import type {
+  TranslationMemory,
+  TMEntry,
+  TMMatch,
+  FuzzyOptions,
+} from "./types.js";
 import type { EmbeddingProvider } from "../providers/types.js";
 import { trigramSimilarity } from "./fuzzy.js";
 
@@ -2386,39 +2799,69 @@ export class PostgresTranslationMemory implements TranslationMemory {
     `);
   }
 
-  async lookupExact(sourceText: string, sourceLang: string, targetLang: string, namespace?: string): Promise<TMEntry | null> {
+  async lookupExact(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    namespace?: string,
+  ): Promise<TMEntry | null> {
     const res = await this.opts.pool.query(
       `SELECT * FROM tm WHERE namespace=$1 AND source_lang=$2 AND target_lang=$3 AND source_text=$4`,
-      [NS(namespace), sourceLang, targetLang, sourceText]
+      [NS(namespace), sourceLang, targetLang, sourceText],
     );
     return res.rows[0] ? rowToEntry(res.rows[0]) : null;
   }
 
-  async lookupFuzzy(sourceText: string, sourceLang: string, targetLang: string, opts: FuzzyOptions, namespace?: string): Promise<TMMatch[]> {
+  async lookupFuzzy(
+    sourceText: string,
+    sourceLang: string,
+    targetLang: string,
+    opts: FuzzyOptions,
+    namespace?: string,
+  ): Promise<TMMatch[]> {
     if (opts.strategy === "off") return [];
 
     // Semantic path: requires embedding provider + pgvector cosine distance.
-    if ((opts.strategy === "semantic" || opts.strategy === "both") && this.opts.embeddingProvider) {
-      const { vectors } = await this.opts.embeddingProvider.embed([sourceText], this.opts.embeddingModel ?? "text-embedding-3-small");
+    if (
+      (opts.strategy === "semantic" || opts.strategy === "both") &&
+      this.opts.embeddingProvider
+    ) {
+      const { vectors } = await this.opts.embeddingProvider.embed(
+        [sourceText],
+        this.opts.embeddingModel ?? "text-embedding-3-small",
+      );
       const vec = `[${vectors[0]!.join(",")}]`;
       const res = await this.opts.pool.query(
         `SELECT *, 1 - (embedding <=> $5::vector) AS score
          FROM tm WHERE namespace=$1 AND source_lang=$2 AND target_lang=$3 AND embedding IS NOT NULL
          AND 1 - (embedding <=> $5::vector) >= $4
          ORDER BY score DESC LIMIT $6`,
-        [NS(namespace), sourceLang, targetLang, opts.threshold, vec, opts.limit ?? 5]
+        [
+          NS(namespace),
+          sourceLang,
+          targetLang,
+          opts.threshold,
+          vec,
+          opts.limit ?? 5,
+        ],
       );
-      return res.rows.map((r) => ({ entry: rowToEntry(r), score: Number(r.score) }));
+      return res.rows.map((r) => ({
+        entry: rowToEntry(r),
+        score: Number(r.score),
+      }));
     }
 
     // Lexical fallback (also used for strategy="lexical").
     if (opts.strategy === "lexical" || opts.strategy === "both") {
       const res = await this.opts.pool.query(
         `SELECT * FROM tm WHERE namespace=$1 AND source_lang=$2 AND target_lang=$3`,
-        [NS(namespace), sourceLang, targetLang]
+        [NS(namespace), sourceLang, targetLang],
       );
       const matches = res.rows
-        .map((r) => ({ entry: rowToEntry(r), score: trigramSimilarity(sourceText, r.source_text) }))
+        .map((r) => ({
+          entry: rowToEntry(r),
+          score: trigramSimilarity(sourceText, r.source_text),
+        }))
         .filter((m) => m.score >= opts.threshold)
         .sort((a, b) => b.score - a.score);
       return opts.limit ? matches.slice(0, opts.limit) : matches;
@@ -2430,7 +2873,10 @@ export class PostgresTranslationMemory implements TranslationMemory {
   async upsert(entry: TMEntry): Promise<void> {
     let embedding: string | null = null;
     if (this.opts.embeddingProvider) {
-      const { vectors } = await this.opts.embeddingProvider.embed([entry.sourceText], this.opts.embeddingModel ?? "text-embedding-3-small");
+      const { vectors } = await this.opts.embeddingProvider.embed(
+        [entry.sourceText],
+        this.opts.embeddingModel ?? "text-embedding-3-small",
+      );
       embedding = `[${vectors[0]!.join(",")}]`;
     }
     await this.opts.pool.query(
@@ -2438,17 +2884,38 @@ export class PostgresTranslationMemory implements TranslationMemory {
        VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT (namespace, source_lang, target_lang, source_text)
        DO UPDATE SET translated_text=EXCLUDED.translated_text, source_hash=EXCLUDED.source_hash, embedding=EXCLUDED.embedding`,
-      [NS(entry.namespace), entry.sourceLang, entry.targetLang, entry.sourceText, entry.translatedText, entry.sourceHash, embedding]
+      [
+        NS(entry.namespace),
+        entry.sourceLang,
+        entry.targetLang,
+        entry.sourceText,
+        entry.translatedText,
+        entry.sourceHash,
+        embedding,
+      ],
     );
   }
 
-  async invalidate(filter: { sourceLang?: string; targetLang?: string; namespace?: string }): Promise<void> {
+  async invalidate(filter: {
+    sourceLang?: string;
+    targetLang?: string;
+    namespace?: string;
+  }): Promise<void> {
     const clauses: string[] = [];
     const params: string[] = [];
     let i = 1;
-    if (filter.namespace !== undefined) { clauses.push(`namespace=$${i++}`); params.push(NS(filter.namespace)); }
-    if (filter.sourceLang) { clauses.push(`source_lang=$${i++}`); params.push(filter.sourceLang); }
-    if (filter.targetLang) { clauses.push(`target_lang=$${i++}`); params.push(filter.targetLang); }
+    if (filter.namespace !== undefined) {
+      clauses.push(`namespace=$${i++}`);
+      params.push(NS(filter.namespace));
+    }
+    if (filter.sourceLang) {
+      clauses.push(`source_lang=$${i++}`);
+      params.push(filter.sourceLang);
+    }
+    if (filter.targetLang) {
+      clauses.push(`target_lang=$${i++}`);
+      params.push(filter.targetLang);
+    }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     await this.opts.pool.query(`DELETE FROM tm ${where}`, params);
   }
@@ -2485,6 +2952,7 @@ git commit -m "feat(core): Postgres+pgvector translation memory adapter"
 ### Task 24: Prompt builders + reviewer schema
 
 **Files:**
+
 - Create: `packages/core/src/orchestrator/prompts.ts`
 - Create: `packages/core/src/orchestrator/reviewer.ts`
 - Test: `packages/core/src/orchestrator/prompts.test.ts`
@@ -2498,10 +2966,17 @@ import { ReviewSchema } from "./reviewer.js";
 import type { AssembledGroup } from "../gates/types.js";
 
 const group: AssembledGroup = {
-  groupKey: "hero", targetLang: "ja", sourceLang: "en",
-  glossary: [{ source: "Acme" }, { source: "Sign in", target: "ログイン", lang: "ja" }],
+  groupKey: "hero",
+  targetLang: "ja",
+  sourceLang: "en",
+  glossary: [
+    { source: "Acme" },
+    { source: "Sign in", target: "ログイン", lang: "ja" },
+  ],
   context: "A landing page",
-  segments: [{ id: "title", text: "Welcome to Acme", metadata: { role: "title" } }],
+  segments: [
+    { id: "title", text: "Welcome to Acme", metadata: { role: "title" } },
+  ],
 };
 
 describe("buildTranslatorPrompt", () => {
@@ -2515,19 +2990,28 @@ describe("buildTranslatorPrompt", () => {
     expect(p).toContain("title"); // segment id present so model keys output correctly
   });
   it("includes prior critique on revision", () => {
-    const p = buildTranslatorPrompt(group, { critique: "too literal", gateViolations: ["missing placeholder"] });
+    const p = buildTranslatorPrompt(group, {
+      critique: "too literal",
+      gateViolations: ["missing placeholder"],
+    });
     expect(p).toContain("too literal");
     expect(p).toContain("missing placeholder");
   });
   it("includes fuzzy TM suggestions when provided", () => {
-    const p = buildTranslatorPrompt(group, { suggestions: { title: "Acme へようこそ" } });
+    const p = buildTranslatorPrompt(group, {
+      suggestions: { title: "Acme へようこそ" },
+    });
     expect(p).toContain("Acme へようこそ");
   });
 });
 
 describe("ReviewSchema", () => {
   it("validates a reviewer verdict", () => {
-    const r = ReviewSchema.safeParse({ passed: true, confidence: { title: 0.9 }, critique: "" });
+    const r = ReviewSchema.safeParse({
+      passed: true,
+      confidence: { title: 0.9 },
+      critique: "",
+    });
     expect(r.success).toBe(true);
   });
 });
@@ -2570,15 +3054,29 @@ export interface TranslatorPromptExtras {
   suggestions?: Record<string, string>; // fuzzy TM hints, segmentId -> suggestion
 }
 
-export function buildTranslatorPrompt(group: AssembledGroup, extras: TranslatorPromptExtras): string {
+export function buildTranslatorPrompt(
+  group: AssembledGroup,
+  extras: TranslatorPromptExtras,
+): string {
   const lines: string[] = [];
-  lines.push(`Translate the following segments from ${group.sourceLang} to ${group.targetLang}.`);
-  lines.push(`Return JSON: {"translations": { "<segmentId>": "<translation>", ... }} for EVERY segment id.`);
-  if (group.context) lines.push(`\nBackground context (do not translate this, use it for understanding):\n${group.context}`);
+  lines.push(
+    `Translate the following segments from ${group.sourceLang} to ${group.targetLang}.`,
+  );
+  lines.push(
+    `Return JSON: {"translations": { "<segmentId>": "<translation>", ... }} for EVERY segment id.`,
+  );
+  if (group.context)
+    lines.push(
+      `\nBackground context (do not translate this, use it for understanding):\n${group.context}`,
+    );
   if (group.glossary.length) {
     lines.push(`\nGlossary rules:`);
     for (const g of group.glossary) {
-      lines.push(g.target ? `- Always translate "${g.source}" as "${g.target}".` : `- Keep "${g.source}" verbatim (do not translate).`);
+      lines.push(
+        g.target
+          ? `- Always translate "${g.source}" as "${g.target}".`
+          : `- Keep "${g.source}" verbatim (do not translate).`,
+      );
     }
   }
   lines.push(`\nSegments:`);
@@ -2589,34 +3087,53 @@ export function buildTranslatorPrompt(group: AssembledGroup, extras: TranslatorP
   }
   if (extras.suggestions && Object.keys(extras.suggestions).length) {
     lines.push(`\nPrior translations to consider (may be reused or adapted):`);
-    for (const [id, sug] of Object.entries(extras.suggestions)) lines.push(`- id="${id}": ${sug}`);
+    for (const [id, sug] of Object.entries(extras.suggestions))
+      lines.push(`- id="${id}": ${sug}`);
   }
   if (extras.gateViolations?.length) {
     lines.push(`\nFix these mechanical problems in your previous attempt:`);
     for (const v of extras.gateViolations) lines.push(`- ${v}`);
   }
-  if (extras.critique) lines.push(`\nReviewer critique to address:\n${extras.critique}`);
+  if (extras.critique)
+    lines.push(`\nReviewer critique to address:\n${extras.critique}`);
   return lines.join("\n");
 }
 
-export function buildReviewerPrompt(group: AssembledGroup, draft: Record<string, string>): string {
+export function buildReviewerPrompt(
+  group: AssembledGroup,
+  draft: Record<string, string>,
+): string {
   const lines: string[] = [];
-  lines.push(`You are a professional ${group.sourceLang}->${group.targetLang} translation reviewer.`);
-  lines.push(`Judge the translations for accuracy, fluency, terminology, and tone, considering all segments together.`);
-  lines.push(`Return JSON: {"passed": bool, "confidence": {"<id>": 0..1}, "critique": "actionable notes (empty if passed)"}.`);
+  lines.push(
+    `You are a professional ${group.sourceLang}->${group.targetLang} translation reviewer.`,
+  );
+  lines.push(
+    `Judge the translations for accuracy, fluency, terminology, and tone, considering all segments together.`,
+  );
+  lines.push(
+    `Return JSON: {"passed": bool, "confidence": {"<id>": 0..1}, "critique": "actionable notes (empty if passed)"}.`,
+  );
   if (group.context) lines.push(`\nContext:\n${group.context}`);
   lines.push(`\nSource & translation pairs:`);
   for (const s of group.segments) {
-    lines.push(`- id="${s.id}": SOURCE: ${s.text}  | TARGET: ${draft[s.id] ?? "(missing)"}`);
+    lines.push(
+      `- id="${s.id}": SOURCE: ${s.text}  | TARGET: ${draft[s.id] ?? "(missing)"}`,
+    );
   }
   return lines.join("\n");
 }
 
-export function buildBackTranslationPrompt(group: AssembledGroup, draft: Record<string, string>): string {
+export function buildBackTranslationPrompt(
+  group: AssembledGroup,
+  draft: Record<string, string>,
+): string {
   const lines: string[] = [];
-  lines.push(`Translate the following from ${group.targetLang} back to ${group.sourceLang}.`);
+  lines.push(
+    `Translate the following from ${group.targetLang} back to ${group.sourceLang}.`,
+  );
   lines.push(`Return JSON: {"translations": {"<id>": "<back-translation>"}}.`);
-  for (const s of group.segments) lines.push(`- id="${s.id}": ${draft[s.id] ?? ""}`);
+  for (const s of group.segments)
+    lines.push(`- id="${s.id}": ${draft[s.id] ?? ""}`);
   return lines.join("\n");
 }
 ```
@@ -2636,6 +3153,7 @@ git commit -m "feat(core): orchestrator prompts + reviewer schema"
 ### Task 25: The group refine loop
 
 **Files:**
+
 - Create: `packages/core/src/orchestrator/group-loop.ts`
 - Test: `packages/core/src/orchestrator/group-loop.test.ts`
 
@@ -2654,7 +3172,13 @@ import { resolveConfig } from "../schemas/index.js";
 import type { AssembledGroup } from "../gates/types.js";
 
 function group(text = "Hello world friend"): AssembledGroup {
-  return { groupKey: "g", sourceLang: "en", targetLang: "ja", glossary: [], segments: [{ id: "s1", text }] };
+  return {
+    groupKey: "g",
+    sourceLang: "en",
+    targetLang: "ja",
+    glossary: [],
+    segments: [{ id: "s1", text }],
+  };
 }
 
 const cfg = resolveConfig({
@@ -2671,7 +3195,12 @@ describe("runGroupLoop", () => {
       reviewer: [{ passed: true, confidence: { s1: 0.95 }, critique: "" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const r = await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
+    const r = await runGroupLoop(group(), {
+      provider,
+      tm,
+      config: cfg,
+      cost: new CostTracker(),
+    });
     expect(r.results[0]!.status).toBe("translated");
     expect(r.results[0]!.translatedText).toBe("こんにちは世界の友よ");
     expect(r.iterations).toBe(1);
@@ -2689,16 +3218,32 @@ describe("runGroupLoop", () => {
       ],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const r = await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
+    const r = await runGroupLoop(group(), {
+      provider,
+      tm,
+      config: cfg,
+      cost: new CostTracker(),
+    });
     expect(r.iterations).toBe(2);
     expect(r.results[0]!.translatedText).toBe("良い訳です");
   });
 
   it("returns exact TM match without any LLM call", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
-    await tm.upsert({ sourceText: "Hello world friend", sourceLang: "en", targetLang: "ja", translatedText: "再利用訳", sourceHash: "h" });
+    await tm.upsert({
+      sourceText: "Hello world friend",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "再利用訳",
+      sourceHash: "h",
+    });
     const provider = new MockProvider({}); // no scripted responses → would throw if called
-    const r = await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
+    const r = await runGroupLoop(group(), {
+      provider,
+      tm,
+      config: cfg,
+      cost: new CostTracker(),
+    });
     expect(r.results[0]!.status).toBe("reused");
     expect(r.results[0]!.translatedText).toBe("再利用訳");
     expect(provider.calls).toHaveLength(0);
@@ -2707,7 +3252,9 @@ describe("runGroupLoop", () => {
   it("stops at maxIterations with best-so-far when reviewer never passes", async () => {
     const provider = new MockProvider({
       translator: [
-        { translations: { s1: "v1" } }, { translations: { s1: "v2" } }, { translations: { s1: "v3" } },
+        { translations: { s1: "v1" } },
+        { translations: { s1: "v2" } },
+        { translations: { s1: "v3" } },
       ],
       reviewer: [
         { passed: false, confidence: { s1: 0.5 }, critique: "x" },
@@ -2716,7 +3263,12 @@ describe("runGroupLoop", () => {
       ],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const r = await runGroupLoop(group(), { provider, tm, config: resolveConfig({ ...cfg, maxIterations: 3 }), cost: new CostTracker() });
+    const r = await runGroupLoop(group(), {
+      provider,
+      tm,
+      config: resolveConfig({ ...cfg, maxIterations: 3 }),
+      cost: new CostTracker(),
+    });
     expect(r.iterations).toBe(3);
     expect(r.stopReason).toBe("max-iterations");
     expect(r.results[0]!.translatedText).toBe("v3");
@@ -2728,7 +3280,12 @@ describe("runGroupLoop", () => {
       reviewer: [{ passed: true, confidence: { s1: 0.9 }, critique: "" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    await runGroupLoop(group(), { provider, tm, config: cfg, cost: new CostTracker() });
+    await runGroupLoop(group(), {
+      provider,
+      tm,
+      config: cfg,
+      cost: new CostTracker(),
+    });
     const stored = await tm.lookupExact("Hello world friend", "en", "ja");
     expect(stored?.translatedText).toBe("確定訳");
   });
@@ -2768,7 +3325,10 @@ export interface GroupLoopResult {
   trace: ReturnType<GroupTrace["toJSON"]>;
 }
 
-export async function runGroupLoop(group: AssembledGroup, deps: GroupLoopDeps): Promise<GroupLoopResult> {
+export async function runGroupLoop(
+  group: AssembledGroup,
+  deps: GroupLoopDeps,
+): Promise<GroupLoopResult> {
   const { provider, tm, config, cost } = deps;
   const trace = new GroupTrace(group.groupKey, group.targetLang);
   const ns = config.tm.namespace;
@@ -2780,13 +3340,28 @@ export async function runGroupLoop(group: AssembledGroup, deps: GroupLoopDeps): 
 
   if (config.tm.enabled) {
     for (const seg of group.segments) {
-      const exact = await tm.lookupExact(seg.text, group.sourceLang, group.targetLang, ns);
+      const exact = await tm.lookupExact(
+        seg.text,
+        group.sourceLang,
+        group.targetLang,
+        ns,
+      );
       if (exact) {
         reused.set(seg.id, { text: exact.translatedText, score: 1 });
         continue;
       }
       if (config.tm.fuzzy !== "off") {
-        const fuzzy = await tm.lookupFuzzy(seg.text, group.sourceLang, group.targetLang, { threshold: config.tm.fuzzyThreshold, strategy: config.tm.fuzzy, limit: 1 }, ns);
+        const fuzzy = await tm.lookupFuzzy(
+          seg.text,
+          group.sourceLang,
+          group.targetLang,
+          {
+            threshold: config.tm.fuzzyThreshold,
+            strategy: config.tm.fuzzy,
+            limit: 1,
+          },
+          ns,
+        );
         if (fuzzy[0]) suggestions[seg.id] = fuzzy[0].entry.translatedText;
       }
     }
@@ -2818,9 +3393,12 @@ export async function runGroupLoop(group: AssembledGroup, deps: GroupLoopDeps): 
       suggestions,
     });
     const draftRes = await provider.complete({
-      role: "translator", system: "You are a professional translator.",
-      prompt, schema: TranslationDraftSchema,
-      model: config.models.translator!.model, temperature: config.models.translator!.temperature,
+      role: "translator",
+      system: "You are a professional translator.",
+      prompt,
+      schema: TranslationDraftSchema,
+      model: config.models.translator!.model,
+      temperature: config.models.translator!.temperature,
     });
     cost.add(draftRes.usage);
     draft = draftRes.value.translations;
@@ -2831,9 +3409,12 @@ export async function runGroupLoop(group: AssembledGroup, deps: GroupLoopDeps): 
     let reviewerPassed = false;
     if (config.reviewer.enabled) {
       const reviewRes = await provider.complete({
-        role: "reviewer", system: "You are a translation reviewer.",
-        prompt: buildReviewerPrompt(llmGroup, draft), schema: ReviewSchema,
-        model: config.models.reviewer!.model, temperature: config.models.reviewer!.temperature,
+        role: "reviewer",
+        system: "You are a translation reviewer.",
+        prompt: buildReviewerPrompt(llmGroup, draft),
+        schema: ReviewSchema,
+        model: config.models.reviewer!.model,
+        temperature: config.models.reviewer!.temperature,
       });
       cost.add(reviewRes.usage);
       reviewerPassed = reviewRes.value.passed;
@@ -2843,11 +3424,22 @@ export async function runGroupLoop(group: AssembledGroup, deps: GroupLoopDeps): 
       reviewerPassed = true;
     }
 
-    trace.iteration({ draft: { ...draft }, gateViolations: gateMsgs, reviewerPassed, cost: cost.total });
+    trace.iteration({
+      draft: { ...draft },
+      gateViolations: gateMsgs,
+      reviewerPassed,
+      cost: cost.total,
+    });
 
     const gatesPass = violations.length === 0;
-    if (gatesPass && reviewerPassed) { stopReason = "accepted"; break; }
-    if (cost.budgetExceeded()) { stopReason = "budget-hit"; break; }
+    if (gatesPass && reviewerPassed) {
+      stopReason = "accepted";
+      break;
+    }
+    if (cost.budgetExceeded()) {
+      stopReason = "budget-hit";
+      break;
+    }
   }
 
   trace.finish(stopReason);
@@ -2855,16 +3447,32 @@ export async function runGroupLoop(group: AssembledGroup, deps: GroupLoopDeps): 
   // 6. (Back-translation is added in Task 26; loop above is complete for v1 acceptance.)
 
   // 7. COMMIT accepted translations to TM
-  if (config.tm.enabled && (stopReason === "accepted")) {
+  if (config.tm.enabled && stopReason === "accepted") {
     for (const seg of needLLM) {
       const text = draft[seg.id];
       if (text !== undefined) {
-        await tm.upsert({ sourceText: seg.text, sourceLang: group.sourceLang, targetLang: group.targetLang, translatedText: text, sourceHash: sourceHash(seg.text), namespace: ns });
+        await tm.upsert({
+          sourceText: seg.text,
+          sourceLang: group.sourceLang,
+          targetLang: group.targetLang,
+          translatedText: text,
+          sourceHash: sourceHash(seg.text),
+          namespace: ns,
+        });
       }
     }
   }
 
-  return finalize(group, reused, draft, confidence, iteration, stopReason, trace, "translated");
+  return finalize(
+    group,
+    reused,
+    draft,
+    confidence,
+    iteration,
+    stopReason,
+    trace,
+    "translated",
+  );
 }
 
 function finalize(
@@ -2875,22 +3483,38 @@ function finalize(
   iterations: number,
   stopReason: StopReason,
   trace: GroupTrace,
-  defaultStatus: "translated" | "reused-only"
+  defaultStatus: "translated" | "reused-only",
 ): GroupLoopResult {
   const results: SegmentResult[] = group.segments.map((seg) => {
     const hash = sourceHash(seg.text);
     const r = reused.get(seg.id);
     if (r) {
-      return { id: seg.id, translatedText: r.text, status: "reused", sourceHash: hash, tmMatch: { type: "exact", score: 1 } };
+      return {
+        id: seg.id,
+        translatedText: r.text,
+        status: "reused",
+        sourceHash: hash,
+        tmMatch: { type: "exact", score: 1 },
+      };
     }
     const text = draft[seg.id];
     if (text === undefined) {
-      return { id: seg.id, translatedText: "", status: "failed", sourceHash: hash, error: "no translation produced" };
+      return {
+        id: seg.id,
+        translatedText: "",
+        status: "failed",
+        sourceHash: hash,
+        error: "no translation produced",
+      };
     }
     return {
-      id: seg.id, translatedText: text, status: "translated", sourceHash: hash,
+      id: seg.id,
+      translatedText: text,
+      status: "translated",
+      sourceHash: hash,
       confidence: confidence[seg.id],
-      warnings: stopReason !== "accepted" ? [`stopped: ${stopReason}`] : undefined,
+      warnings:
+        stopReason !== "accepted" ? [`stopped: ${stopReason}`] : undefined,
     };
   });
   return { results, iterations, stopReason, trace: trace.toJSON() };
@@ -2912,6 +3536,7 @@ git commit -m "feat(core): agentic group refine loop (draft/gates/review/revise/
 ### Task 26: Optional back-translation stage
 
 **Files:**
+
 - Modify: `packages/core/src/orchestrator/group-loop.ts`
 - Create: `packages/core/src/orchestrator/back-translation.ts`
 - Test: `packages/core/src/orchestrator/back-translation.test.ts`
@@ -2927,7 +3552,9 @@ describe("semanticDrift", () => {
     expect(semanticDrift("Hello world", "Hello world")).toBeLessThan(0.05);
   });
   it("is high for unrelated back-translation", () => {
-    expect(semanticDrift("Hello world", "Goodbye moon forever")).toBeGreaterThan(0.3);
+    expect(
+      semanticDrift("Hello world", "Goodbye moon forever"),
+    ).toBeGreaterThan(0.3);
   });
 });
 ```
@@ -2952,74 +3579,105 @@ export function semanticDrift(source: string, backTranslated: string): number {
 - [ ] **Step 4: Wire back-translation into `group-loop.ts`**
 
 Add import near the other orchestrator imports:
+
 ```typescript
 import { buildBackTranslationPrompt } from "./prompts.js";
 import { semanticDrift } from "./back-translation.js";
 ```
 
 Replace the `// 6. (Back-translation ...)` comment block with:
+
 ```typescript
-  // 6. OPTIONAL BACK-TRANSLATION (config-gated)
-  if (config.backTranslation.enabled && stopReason === "accepted" && config.models.backTranslator) {
-    const btRes = await provider.complete({
-      role: "backTranslator", system: "You are a back-translation checker.",
-      prompt: buildBackTranslationPrompt(llmGroup, draft),
+// 6. OPTIONAL BACK-TRANSLATION (config-gated)
+if (
+  config.backTranslation.enabled &&
+  stopReason === "accepted" &&
+  config.models.backTranslator
+) {
+  const btRes = await provider.complete({
+    role: "backTranslator",
+    system: "You are a back-translation checker.",
+    prompt: buildBackTranslationPrompt(llmGroup, draft),
+    schema: TranslationDraftSchema,
+    model: config.models.backTranslator.model,
+    temperature: config.models.backTranslator.temperature,
+  });
+  cost.add(btRes.usage);
+  const back = btRes.value.translations;
+  const drifted = needLLM.filter(
+    (s) =>
+      semanticDrift(s.text, back[s.id] ?? "") >
+      config.backTranslation.driftThreshold,
+  );
+  if (drifted.length > 0 && iteration < config.maxIterations) {
+    // One bounded extra revise pass focused on drifted segments.
+    iteration++;
+    critique = `Back-translation drift detected on: ${drifted.map((s) => s.id).join(", ")}. Improve fidelity.`;
+    const prompt = buildTranslatorPrompt(llmGroup, { critique, suggestions });
+    const revRes = await provider.complete({
+      role: "translator",
+      system: "You are a professional translator.",
+      prompt,
       schema: TranslationDraftSchema,
-      model: config.models.backTranslator.model, temperature: config.models.backTranslator.temperature,
+      model: config.models.translator!.model,
+      temperature: config.models.translator!.temperature,
     });
-    cost.add(btRes.usage);
-    const back = btRes.value.translations;
-    const drifted = needLLM.filter((s) => semanticDrift(s.text, back[s.id] ?? "") > config.backTranslation.driftThreshold);
-    if (drifted.length > 0 && iteration < config.maxIterations) {
-      // One bounded extra revise pass focused on drifted segments.
-      iteration++;
-      critique = `Back-translation drift detected on: ${drifted.map((s) => s.id).join(", ")}. Improve fidelity.`;
-      const prompt = buildTranslatorPrompt(llmGroup, { critique, suggestions });
-      const revRes = await provider.complete({
-        role: "translator", system: "You are a professional translator.",
-        prompt, schema: TranslationDraftSchema,
-        model: config.models.translator!.model, temperature: config.models.translator!.temperature,
-      });
-      cost.add(revRes.usage);
-      draft = revRes.value.translations;
-      stopReason = "back-translation-ok";
-      trace.iteration({ draft: { ...draft }, gateViolations: [], reviewerPassed: true, cost: cost.total });
-    } else {
-      stopReason = "back-translation-ok";
-    }
-    trace.finish(stopReason);
+    cost.add(revRes.usage);
+    draft = revRes.value.translations;
+    stopReason = "back-translation-ok";
+    trace.iteration({
+      draft: { ...draft },
+      gateViolations: [],
+      reviewerPassed: true,
+      cost: cost.total,
+    });
+  } else {
+    stopReason = "back-translation-ok";
   }
+  trace.finish(stopReason);
+}
 ```
 
 - [ ] **Step 5: Add a back-translation integration test to `group-loop.test.ts`**
 
 ```typescript
-  it("runs back-translation and revises on high drift", async () => {
-    const provider = new MockProvider({
-      translator: [
-        { translations: { s1: "初稿" } },
-        { translations: { s1: "改訂稿" } }, // revision after drift
-      ],
-      reviewer: [{ passed: true, confidence: { s1: 0.9 }, critique: "" }],
-      backTranslator: [{ translations: { s1: "totally unrelated text here" } }],
-    });
-    const { SqliteTranslationMemory } = await import("../memory/sqlite.js");
-    const { CostTracker } = await import("../cost/budget.js");
-    const { resolveConfig } = await import("../schemas/index.js");
-    const tm = new SqliteTranslationMemory(":memory:");
-    const cfg2 = resolveConfig({
-      models: {
-        translator: { provider: "mock", model: "m" },
-        reviewer: { provider: "mock", model: "m" },
-        backTranslator: { provider: "mock", model: "m" },
-      },
-      backTranslation: { enabled: true, driftThreshold: 0.2 },
-    });
-    const g: any = { groupKey: "g", sourceLang: "en", targetLang: "ja", glossary: [], segments: [{ id: "s1", text: "Hello world friend" }] };
-    const r = await runGroupLoop(g, { provider, tm, config: cfg2, cost: new CostTracker() });
-    expect(r.stopReason).toBe("back-translation-ok");
-    expect(r.results[0]!.translatedText).toBe("改訂稿");
+it("runs back-translation and revises on high drift", async () => {
+  const provider = new MockProvider({
+    translator: [
+      { translations: { s1: "初稿" } },
+      { translations: { s1: "改訂稿" } }, // revision after drift
+    ],
+    reviewer: [{ passed: true, confidence: { s1: 0.9 }, critique: "" }],
+    backTranslator: [{ translations: { s1: "totally unrelated text here" } }],
   });
+  const { SqliteTranslationMemory } = await import("../memory/sqlite.js");
+  const { CostTracker } = await import("../cost/budget.js");
+  const { resolveConfig } = await import("../schemas/index.js");
+  const tm = new SqliteTranslationMemory(":memory:");
+  const cfg2 = resolveConfig({
+    models: {
+      translator: { provider: "mock", model: "m" },
+      reviewer: { provider: "mock", model: "m" },
+      backTranslator: { provider: "mock", model: "m" },
+    },
+    backTranslation: { enabled: true, driftThreshold: 0.2 },
+  });
+  const g: any = {
+    groupKey: "g",
+    sourceLang: "en",
+    targetLang: "ja",
+    glossary: [],
+    segments: [{ id: "s1", text: "Hello world friend" }],
+  };
+  const r = await runGroupLoop(g, {
+    provider,
+    tm,
+    config: cfg2,
+    cost: new CostTracker(),
+  });
+  expect(r.stopReason).toBe("back-translation-ok");
+  expect(r.results[0]!.translatedText).toBe("改訂稿");
+});
 ```
 
 - [ ] **Step 6: Run tests to verify they pass**
@@ -3037,6 +3695,7 @@ git commit -m "feat(core): optional back-translation verification stage"
 ### Task 27: Top-level translate() — fan out languages & groups
 
 **Files:**
+
 - Create: `packages/core/src/orchestrator/translate.ts`
 - Test: `packages/core/src/orchestrator/translate.test.ts`
 
@@ -3052,18 +3711,30 @@ import type { TranslationRequest } from "../schemas/index.js";
 const req: TranslationRequest = {
   sourceLang: "en",
   targetLangs: ["ja", "ko"],
-  document: { id: "doc1", segments: [{ id: "title", text: "Welcome aboard now" }] },
+  document: {
+    id: "doc1",
+    segments: [{ id: "title", text: "Welcome aboard now" }],
+  },
   config: {
     tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
-    models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } },
+    models: {
+      translator: { provider: "mock", model: "m" },
+      reviewer: { provider: "mock", model: "m" },
+    },
   } as any,
 };
 
 describe("translate", () => {
   it("returns one LanguageResult per target language, each with every id", async () => {
     const provider = new MockProvider({
-      translator: [{ translations: { title: "ようこそ" } }, { translations: { title: "환영합니다" } }],
-      reviewer: [{ passed: true, confidence: { title: 0.9 }, critique: "" }, { passed: true, confidence: { title: 0.9 }, critique: "" }],
+      translator: [
+        { translations: { title: "ようこそ" } },
+        { translations: { title: "환영합니다" } },
+      ],
+      reviewer: [
+        { passed: true, confidence: { title: 0.9 }, critique: "" },
+        { passed: true, confidence: { title: 0.9 }, critique: "" },
+      ],
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const res = await translate(req, { provider, tm });
@@ -3081,11 +3752,14 @@ describe("translate", () => {
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const r2: TranslationRequest = {
-      sourceLang: "en", targetLangs: ["ja"],
-      document: { segments: [
-        { id: "brand", text: "Acme", metadata: { doNotTranslate: true } },
-        { id: "body", text: "Hello there now", metadata: { group: "g" } },
-      ] },
+      sourceLang: "en",
+      targetLangs: ["ja"],
+      document: {
+        segments: [
+          { id: "brand", text: "Acme", metadata: { doNotTranslate: true } },
+          { id: "body", text: "Hello there now", metadata: { group: "g" } },
+        ],
+      },
       config: req.config,
     };
     const res = await translate(r2, { provider, tm });
@@ -3097,11 +3771,16 @@ describe("translate", () => {
   it("marks document partial when a segment fails", async () => {
     const provider = new MockProvider({
       translator: [{ translations: {} }], // produces no translation for the segment
-      reviewer: [{ passed: false, confidence: {}, critique: "x" }, { passed: false, confidence: {}, critique: "x" }, { passed: false, confidence: {}, critique: "x" }],
+      reviewer: [
+        { passed: false, confidence: {}, critique: "x" },
+        { passed: false, confidence: {}, critique: "x" },
+        { passed: false, confidence: {}, critique: "x" },
+      ],
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const r3: TranslationRequest = {
-      sourceLang: "en", targetLangs: ["ja"],
+      sourceLang: "en",
+      targetLangs: ["ja"],
       document: { segments: [{ id: "x", text: "Hello there now" }] },
       config: { ...req.config, maxIterations: 1 } as any,
     };
@@ -3123,7 +3802,11 @@ Expected: FAIL.
 import type { LLMProvider } from "../providers/types.js";
 import type { TranslationMemory } from "../memory/types.js";
 import type {
-  TranslationRequest, TranslationResponse, LanguageResult, SegmentResult, Summary,
+  TranslationRequest,
+  TranslationResponse,
+  LanguageResult,
+  SegmentResult,
+  Summary,
 } from "../schemas/index.js";
 import { resolveConfig } from "../schemas/index.js";
 import { resolveGlossary } from "../glossary/glossary.js";
@@ -3138,7 +3821,10 @@ export interface TranslateDeps {
   tm: TranslationMemory;
 }
 
-export async function translate(req: TranslationRequest, deps: TranslateDeps): Promise<TranslationResponse> {
+export async function translate(
+  req: TranslationRequest,
+  deps: TranslateDeps,
+): Promise<TranslationResponse> {
   const baseConfig = resolveConfig(req.config ?? {});
   const groups = groupSegments(req.document.segments);
   const documentTraces: unknown[] = [];
@@ -3157,25 +3843,47 @@ export async function translate(req: TranslationRequest, deps: TranslateDeps): P
     for (const g of groups) {
       // Split do-not-translate segments out — returned verbatim.
       const dnt = g.segments.filter((s) => s.metadata?.doNotTranslate);
-      const translatable = g.segments.filter((s) => !s.metadata?.doNotTranslate);
+      const translatable = g.segments.filter(
+        (s) => !s.metadata?.doNotTranslate,
+      );
       for (const s of dnt) {
-        segResults.push({ id: s.id, translatedText: s.text, status: "skipped", sourceHash: sourceHash(s.text) });
+        segResults.push({
+          id: s.id,
+          translatedText: s.text,
+          status: "skipped",
+          sourceHash: sourceHash(s.text),
+        });
       }
       if (translatable.length === 0) continue;
 
       const assembled: AssembledGroup = {
-        groupKey: g.groupKey, segments: translatable, sourceLang: req.sourceLang,
-        targetLang, glossary, context: req.document.context,
+        groupKey: g.groupKey,
+        segments: translatable,
+        sourceLang: req.sourceLang,
+        targetLang,
+        glossary,
+        context: req.document.context,
       };
       tasks.push(async () => {
         try {
-          const r = await runGroupLoop(assembled, { provider, tm, config, cost });
+          const r = await runGroupLoop(assembled, {
+            provider,
+            tm,
+            config,
+            cost,
+          });
           segResults.push(...r.results);
           iterationsTotal += r.iterations;
           if (config.trace !== "none") documentTraces.push(r.trace);
         } catch (err) {
           for (const s of translatable) {
-            segResults.push({ id: s.id, translatedText: "", status: "failed", sourceHash: sourceHash(s.text), error: String(err) });
+            segResults.push({
+              id: s.id,
+              translatedText: "",
+              status: "failed",
+              sourceHash: sourceHash(s.text),
+              error: String(err),
+            });
           }
         }
       });
@@ -3185,7 +3893,7 @@ export async function translate(req: TranslationRequest, deps: TranslateDeps): P
 
     // Preserve original input order.
     const orderIndex = new Map(req.document.segments.map((s, i) => [s.id, i]));
-    segResults.sort((a, b) => (orderIndex.get(a.id)! - orderIndex.get(b.id)!));
+    segResults.sort((a, b) => orderIndex.get(a.id)! - orderIndex.get(b.id)!);
 
     const summary = summarize(segResults, iterationsTotal, cost);
     const status = statusFor(segResults);
@@ -3195,27 +3903,44 @@ export async function translate(req: TranslationRequest, deps: TranslateDeps): P
   const docSummary = aggregate(results.map((r) => r.summary));
   const overall = worstStatus(results.map((r) => r.status));
   const response: TranslationResponse = {
-    status: overall, sourceLang: req.sourceLang, results, summary: docSummary,
+    status: overall,
+    sourceLang: req.sourceLang,
+    results,
+    summary: docSummary,
   };
   if (baseConfig.trace !== "none") {
-    (response as any).trace = { documentId: req.document.id, groups: documentTraces };
+    (response as any).trace = {
+      documentId: req.document.id,
+      groups: documentTraces,
+    };
   }
   return response;
 }
 
-async function runBounded(tasks: Array<() => Promise<void>>, limit: number): Promise<void> {
+async function runBounded(
+  tasks: Array<() => Promise<void>>,
+  limit: number,
+): Promise<void> {
   let i = 0;
-  const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
-    while (i < tasks.length) {
-      const idx = i++;
-      await tasks[idx]!();
-    }
-  });
+  const workers = Array.from(
+    { length: Math.min(limit, tasks.length) },
+    async () => {
+      while (i < tasks.length) {
+        const idx = i++;
+        await tasks[idx]!();
+      }
+    },
+  );
   await Promise.all(workers);
 }
 
-function summarize(segs: SegmentResult[], iterationsTotal: number, cost: CostTracker): Summary {
-  const count = (st: SegmentResult["status"]) => segs.filter((s) => s.status === st).length;
+function summarize(
+  segs: SegmentResult[],
+  iterationsTotal: number,
+  cost: CostTracker,
+): Summary {
+  const count = (st: SegmentResult["status"]) =>
+    segs.filter((s) => s.status === st).length;
   return {
     total: segs.length,
     translated: count("translated"),
@@ -3236,19 +3961,37 @@ function statusFor(segs: SegmentResult[]): "ok" | "partial" | "failed" {
   return "partial";
 }
 
-function worstStatus(statuses: Array<"ok" | "partial" | "failed">): "ok" | "partial" | "failed" {
-  if (statuses.includes("failed") && statuses.every((s) => s === "failed")) return "failed";
-  if (statuses.includes("partial") || statuses.includes("failed")) return "partial";
+function worstStatus(
+  statuses: Array<"ok" | "partial" | "failed">,
+): "ok" | "partial" | "failed" {
+  if (statuses.includes("failed") && statuses.every((s) => s === "failed"))
+    return "failed";
+  if (statuses.includes("partial") || statuses.includes("failed"))
+    return "partial";
   return "ok";
 }
 
 function aggregate(summaries: Summary[]): Summary {
-  const base: Summary = { total: 0, translated: 0, reused: 0, unchanged: 0, failed: 0, skipped: 0, iterationsTotal: 0, cost: { inputTokens: 0, outputTokens: 0, usd: 0 } };
+  const base: Summary = {
+    total: 0,
+    translated: 0,
+    reused: 0,
+    unchanged: 0,
+    failed: 0,
+    skipped: 0,
+    iterationsTotal: 0,
+    cost: { inputTokens: 0, outputTokens: 0, usd: 0 },
+  };
   for (const s of summaries) {
-    base.total += s.total; base.translated += s.translated; base.reused += s.reused;
-    base.unchanged += s.unchanged; base.failed += s.failed; base.skipped += s.skipped;
+    base.total += s.total;
+    base.translated += s.translated;
+    base.reused += s.reused;
+    base.unchanged += s.unchanged;
+    base.failed += s.failed;
+    base.skipped += s.skipped;
     base.iterationsTotal += s.iterationsTotal;
-    base.cost.inputTokens += s.cost.inputTokens; base.cost.outputTokens += s.cost.outputTokens;
+    base.cost.inputTokens += s.cost.inputTokens;
+    base.cost.outputTokens += s.cost.outputTokens;
     base.cost.usd = (base.cost.usd ?? 0) + (s.cost.usd ?? 0);
     if (s.budgetHit) base.budgetHit = true;
   }
@@ -3275,6 +4018,7 @@ git commit -m "feat(core): top-level translate() with multi-language fan-out + b
 ### Task 28: Provider & TM factories + core index
 
 **Files:**
+
 - Create: `packages/core/src/providers/factory.ts`
 - Create: `packages/core/src/memory/factory.ts`
 - Modify: `packages/core/src/index.ts`
@@ -3342,16 +4086,27 @@ import type { EmbeddingProvider } from "../providers/types.js";
 
 export type MemoryConfig =
   | { backend: "sqlite"; path?: string }
-  | { backend: "postgres"; pool: Pool; embeddingProvider?: EmbeddingProvider | null; embeddingModel?: string };
+  | {
+      backend: "postgres";
+      pool: Pool;
+      embeddingProvider?: EmbeddingProvider | null;
+      embeddingModel?: string;
+    };
 
 export function createTranslationMemory(cfg: MemoryConfig): TranslationMemory {
   switch (cfg.backend) {
     case "sqlite":
       return new SqliteTranslationMemory(cfg.path ?? ":memory:");
     case "postgres":
-      return new PostgresTranslationMemory({ pool: cfg.pool, embeddingProvider: cfg.embeddingProvider ?? null, embeddingModel: cfg.embeddingModel });
+      return new PostgresTranslationMemory({
+        pool: cfg.pool,
+        embeddingProvider: cfg.embeddingProvider ?? null,
+        embeddingModel: cfg.embeddingModel,
+      });
     default:
-      throw new Error(`unknown memory backend: ${(cfg as { backend: string }).backend}`);
+      throw new Error(
+        `unknown memory backend: ${(cfg as { backend: string }).backend}`,
+      );
   }
 }
 ```
@@ -3369,7 +4124,11 @@ export { translate } from "./orchestrator/translate.js";
 export type { TranslateDeps } from "./orchestrator/translate.js";
 
 // Providers
-export type { LLMProvider, EmbeddingProvider, TokenUsage } from "./providers/types.js";
+export type {
+  LLMProvider,
+  EmbeddingProvider,
+  TokenUsage,
+} from "./providers/types.js";
 export { MockProvider } from "./providers/mock.js";
 export { OpenAIProvider } from "./providers/openai.js";
 export { createProvider } from "./providers/factory.js";
@@ -3403,6 +4162,7 @@ git commit -m "feat(core): provider/TM factories + public API surface"
 ### Task 29: Batch runner (multiple documents)
 
 **Files:**
+
 - Create: `packages/core/src/batch/runner.ts`
 - Modify: `packages/core/src/index.ts` (export `translateBatch`)
 - Test: `packages/core/src/batch/runner.test.ts`
@@ -3418,9 +4178,16 @@ import type { TranslationRequest } from "../schemas/index.js";
 
 function makeReq(id: string, text: string): TranslationRequest {
   return {
-    sourceLang: "en", targetLangs: ["ja"],
+    sourceLang: "en",
+    targetLangs: ["ja"],
     document: { id, segments: [{ id: "t", text }] },
-    config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } } as any,
+    config: {
+      tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+      models: {
+        translator: { provider: "mock", model: "m" },
+        reviewer: { provider: "mock", model: "m" },
+      },
+    } as any,
   };
 }
 
@@ -3432,7 +4199,11 @@ describe("translateBatch", () => {
       reviewer: [{ passed: true, confidence: { t: 0.9 }, critique: "" }],
     });
     const tm = new SqliteTranslationMemory(":memory:");
-    const results = await translateBatch([makeReq("A", "Hello there now"), makeReq("B", "Another line here")], { provider, tm }, 2);
+    const results = await translateBatch(
+      [makeReq("A", "Hello there now"), makeReq("B", "Another line here")],
+      { provider, tm },
+      2,
+    );
     expect(results).toHaveLength(2);
     expect(results[0]!.status).toBe("ok");
     expect(results[1]!.status).toBe("partial"); // B failed gracefully
@@ -3448,32 +4219,47 @@ Expected: FAIL.
 - [ ] **Step 3: Write `runner.ts`**
 
 ```typescript
-import type { TranslationRequest, TranslationResponse } from "../schemas/index.js";
+import type {
+  TranslationRequest,
+  TranslationResponse,
+} from "../schemas/index.js";
 import { translate, type TranslateDeps } from "../orchestrator/translate.js";
 
 /** Translate multiple documents with bounded parallelism; per-document isolation. */
 export async function translateBatch(
   requests: TranslationRequest[],
   deps: TranslateDeps,
-  concurrency = 4
+  concurrency = 4,
 ): Promise<TranslationResponse[]> {
   const results: TranslationResponse[] = new Array(requests.length);
   let i = 0;
-  const workers = Array.from({ length: Math.min(concurrency, requests.length) }, async () => {
-    while (i < requests.length) {
-      const idx = i++;
-      try {
-        results[idx] = await translate(requests[idx]!, deps);
-      } catch (err) {
-        results[idx] = {
-          status: "failed",
-          sourceLang: requests[idx]!.sourceLang,
-          results: [],
-          summary: { total: 0, translated: 0, reused: 0, unchanged: 0, failed: 0, skipped: 0, iterationsTotal: 0, cost: { inputTokens: 0, outputTokens: 0, usd: 0 } },
-        };
+  const workers = Array.from(
+    { length: Math.min(concurrency, requests.length) },
+    async () => {
+      while (i < requests.length) {
+        const idx = i++;
+        try {
+          results[idx] = await translate(requests[idx]!, deps);
+        } catch (err) {
+          results[idx] = {
+            status: "failed",
+            sourceLang: requests[idx]!.sourceLang,
+            results: [],
+            summary: {
+              total: 0,
+              translated: 0,
+              reused: 0,
+              unchanged: 0,
+              failed: 0,
+              skipped: 0,
+              iterationsTotal: 0,
+              cost: { inputTokens: 0, outputTokens: 0, usd: 0 },
+            },
+          };
+        }
       }
-    }
-  });
+    },
+  );
   await Promise.all(workers);
   return results;
 }
@@ -3482,6 +4268,7 @@ export async function translateBatch(
 - [ ] **Step 4: Export from `index.ts`**
 
 Add to `packages/core/src/index.ts`:
+
 ```typescript
 export { translateBatch } from "./batch/runner.js";
 ```
@@ -3505,6 +4292,7 @@ git commit -m "feat(core): batch document runner"
 ### Task 30: CLI package + translate command
 
 **Files:**
+
 - Create: `packages/cli/package.json`
 - Create: `packages/cli/tsconfig.json`
 - Create: `packages/cli/src/translate-cmd.ts`
@@ -3548,6 +4336,7 @@ Run: `pnpm install`
 - [ ] **Step 4: Write the failing test**
 
 `translate-cmd.test.ts` tests the pure handler (no process spawning):
+
 ```typescript
 import { describe, it, expect } from "vitest";
 import { runTranslate } from "./translate-cmd.js";
@@ -3562,9 +4351,19 @@ describe("runTranslate", () => {
     });
     const tm = new SqliteTranslationMemory(":memory:");
     const res = await runTranslate(
-      { sourceLang: "en", targetLangs: ["ja"], document: { segments: [{ id: "t", text: "Hello there now" }] },
-        config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } } },
-      { provider, tm }
+      {
+        sourceLang: "en",
+        targetLangs: ["ja"],
+        document: { segments: [{ id: "t", text: "Hello there now" }] },
+        config: {
+          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+          models: {
+            translator: { provider: "mock", model: "m" },
+            reviewer: { provider: "mock", model: "m" },
+          },
+        },
+      },
+      { provider, tm },
     );
     expect(res.results[0]!.segments[0]!.translatedText).toBe("やあ");
   });
@@ -3572,7 +4371,16 @@ describe("runTranslate", () => {
   it("rejects an invalid request with a validation error", async () => {
     const provider = new MockProvider({});
     const tm = new SqliteTranslationMemory(":memory:");
-    await expect(runTranslate({ sourceLang: "en", targetLangs: [], document: { segments: [] } } as any, { provider, tm })).rejects.toThrow();
+    await expect(
+      runTranslate(
+        {
+          sourceLang: "en",
+          targetLangs: [],
+          document: { segments: [] },
+        } as any,
+        { provider, tm },
+      ),
+    ).rejects.toThrow();
   });
 });
 ```
@@ -3585,10 +4393,18 @@ Expected: FAIL.
 - [ ] **Step 6: Write `translate-cmd.ts`**
 
 ```typescript
-import { translate, TranslationRequestSchema, type TranslateDeps, type TranslationResponse } from "@yaku/core";
+import {
+  translate,
+  TranslationRequestSchema,
+  type TranslateDeps,
+  type TranslationResponse,
+} from "@yaku/core";
 
 /** Pure handler: validate request, run translate. Surface-agnostic for testing. */
-export async function runTranslate(rawRequest: unknown, deps: TranslateDeps): Promise<TranslationResponse> {
+export async function runTranslate(
+  rawRequest: unknown,
+  deps: TranslateDeps,
+): Promise<TranslationResponse> {
   const request = TranslationRequestSchema.parse(rawRequest);
   return translate(request, deps);
 }
@@ -3600,7 +4416,11 @@ export async function runTranslate(rawRequest: unknown, deps: TranslateDeps): Pr
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
 import { Command } from "commander";
-import { createProvider, createTranslationMemory, type TranslateDeps } from "@yaku/core";
+import {
+  createProvider,
+  createTranslationMemory,
+  type TranslateDeps,
+} from "@yaku/core";
 import { runTranslate } from "./translate-cmd.js";
 
 const program = new Command();
@@ -3615,9 +4435,12 @@ program
   .option("--tm <path>", "SQLite TM path", ":memory:")
   .option("--trace <level>", "none|summary|full")
   .action(async (opts) => {
-    const raw = opts.in ? readFileSync(opts.in, "utf8") : readFileSync(0, "utf8");
+    const raw = opts.in
+      ? readFileSync(opts.in, "utf8")
+      : readFileSync(0, "utf8");
     const request = JSON.parse(raw);
-    if (opts.trace) request.config = { ...(request.config ?? {}), trace: opts.trace };
+    if (opts.trace)
+      request.config = { ...(request.config ?? {}), trace: opts.trace };
 
     const deps: TranslateDeps = {
       provider: createProvider({ provider: opts.provider }),
@@ -3649,6 +4472,7 @@ git commit -m "feat(cli): yaku translate command + pure handler"
 ### Task 31: CLI tm subcommands
 
 **Files:**
+
 - Create: `packages/cli/src/tm-cmd.ts`
 - Modify: `packages/cli/src/index.ts` (register tm command)
 - Test: `packages/cli/src/tm-cmd.test.ts`
@@ -3663,13 +4487,25 @@ import { SqliteTranslationMemory } from "@yaku/core";
 describe("tm commands", () => {
   it("invalidate removes matching entries", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
-    await tm.upsert({ sourceText: "Hi", sourceLang: "en", targetLang: "ja", translatedText: "やあ", sourceHash: "h" });
+    await tm.upsert({
+      sourceText: "Hi",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "やあ",
+      sourceHash: "h",
+    });
     await tmInvalidate(tm, { targetLang: "ja" });
     expect(await tm.lookupExact("Hi", "en", "ja")).toBeNull();
   });
   it("export returns entries (smoke)", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
-    await tm.upsert({ sourceText: "Hi", sourceLang: "en", targetLang: "ja", translatedText: "やあ", sourceHash: "h" });
+    await tm.upsert({
+      sourceText: "Hi",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "やあ",
+      sourceHash: "h",
+    });
     const out = await tmExport(tm);
     expect(Array.isArray(out)).toBe(true);
   });
@@ -3684,12 +4520,14 @@ Expected: FAIL.
 - [ ] **Step 3: Add an `export()` method to the SQLite TM (needed by tmExport)**
 
 In `packages/core/src/memory/sqlite.ts`, add a method to the class:
+
 ```typescript
   async exportAll(): Promise<import("./types.js").TMEntry[]> {
     const rows = this.db.prepare(`SELECT * FROM tm`).all() as any[];
     return rows.map(rowToEntry);
   }
 ```
+
 Re-export type is unchanged. Rebuild core: `pnpm --filter @yaku/core build`.
 
 - [ ] **Step 4: Write `tm-cmd.ts`**
@@ -3699,7 +4537,7 @@ import type { TranslationMemory, TMEntry } from "@yaku/core";
 
 export async function tmInvalidate(
   tm: TranslationMemory,
-  filter: { sourceLang?: string; targetLang?: string; namespace?: string }
+  filter: { sourceLang?: string; targetLang?: string; namespace?: string },
 ): Promise<void> {
   await tm.invalidate(filter);
 }
@@ -3707,11 +4545,15 @@ export async function tmInvalidate(
 export async function tmExport(tm: TranslationMemory): Promise<TMEntry[]> {
   // exportAll exists on SqliteTranslationMemory; guard for other backends.
   const anyTm = tm as unknown as { exportAll?: () => Promise<TMEntry[]> };
-  if (!anyTm.exportAll) throw new Error("export not supported for this TM backend");
+  if (!anyTm.exportAll)
+    throw new Error("export not supported for this TM backend");
   return anyTm.exportAll();
 }
 
-export async function tmImport(tm: TranslationMemory, entries: TMEntry[]): Promise<void> {
+export async function tmImport(
+  tm: TranslationMemory,
+  entries: TMEntry[],
+): Promise<void> {
   for (const e of entries) await tm.upsert(e);
 }
 ```
@@ -3719,6 +4561,7 @@ export async function tmImport(tm: TranslationMemory, entries: TMEntry[]): Promi
 - [ ] **Step 5: Register tm command in `index.ts`**
 
 Add before `program.parseAsync`:
+
 ```typescript
 import { tmInvalidate, tmExport, tmImport } from "./tm-cmd.js";
 
@@ -3731,7 +4574,11 @@ tmCmd
   .option("--namespace <ns>")
   .action(async (o) => {
     const tm = createTranslationMemory({ backend: "sqlite", path: o.tm });
-    await tmInvalidate(tm, { sourceLang: o.source, targetLang: o.target, namespace: o.namespace });
+    await tmInvalidate(tm, {
+      sourceLang: o.source,
+      targetLang: o.target,
+      namespace: o.namespace,
+    });
   });
 tmCmd
   .command("export")
@@ -3771,6 +4618,7 @@ git commit -m "feat(cli): tm export/import/invalidate subcommands"
 ### Task 32: HTTP API (createServer)
 
 **Files:**
+
 - Create: `packages/api/package.json`
 - Create: `packages/api/tsconfig.json`
 - Create: `packages/api/src/routes.ts`
@@ -3844,9 +4692,16 @@ describe("api routes", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        sourceLang: "en", targetLangs: ["ja"],
+        sourceLang: "en",
+        targetLangs: ["ja"],
         document: { segments: [{ id: "t", text: "Hello there now" }] },
-        config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } },
+        config: {
+          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+          models: {
+            translator: { provider: "mock", model: "m" },
+            reviewer: { provider: "mock", model: "m" },
+          },
+        },
       }),
     });
     expect(res.status).toBe(200);
@@ -3857,8 +4712,13 @@ describe("api routes", () => {
   it("POST /translate returns 400 on invalid body", async () => {
     const app = createApp(deps());
     const res = await app.request("/translate", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sourceLang: "en", targetLangs: [], document: { segments: [] } }),
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        sourceLang: "en",
+        targetLangs: [],
+        document: { segments: [] },
+      }),
     });
     expect(res.status).toBe(400);
   });
@@ -3874,7 +4734,11 @@ Expected: FAIL.
 
 ```typescript
 import { Hono } from "hono";
-import { translate, TranslationRequestSchema, type TranslateDeps } from "@yaku/core";
+import {
+  translate,
+  TranslationRequestSchema,
+  type TranslateDeps,
+} from "@yaku/core";
 
 export function createApp(deps: TranslateDeps): Hono {
   const app = new Hono();
@@ -3890,7 +4754,10 @@ export function createApp(deps: TranslateDeps): Hono {
     }
     const parsed = TranslationRequestSchema.safeParse(raw);
     if (!parsed.success) {
-      return c.json({ error: "validation failed", issues: parsed.error.issues }, 400);
+      return c.json(
+        { error: "validation failed", issues: parsed.error.issues },
+        400,
+      );
     }
     const res = await translate(parsed.data, deps);
     return c.json(res);
@@ -3905,14 +4772,25 @@ export function createApp(deps: TranslateDeps): Hono {
 ```typescript
 import { serve } from "@hono/node-server";
 import { createApp } from "./routes.js";
-import { createProvider, createTranslationMemory, type TranslateDeps } from "@yaku/core";
+import {
+  createProvider,
+  createTranslationMemory,
+  type TranslateDeps,
+} from "@yaku/core";
 
 export { createApp } from "./routes.js";
 
 export function createServer(deps?: Partial<TranslateDeps>) {
   const resolved: TranslateDeps = {
-    provider: deps?.provider ?? createProvider({ provider: process.env.YAKU_PROVIDER ?? "openai" }),
-    tm: deps?.tm ?? createTranslationMemory({ backend: "sqlite", path: process.env.YAKU_TM_PATH ?? "yaku-tm.sqlite" }),
+    provider:
+      deps?.provider ??
+      createProvider({ provider: process.env.YAKU_PROVIDER ?? "openai" }),
+    tm:
+      deps?.tm ??
+      createTranslationMemory({
+        backend: "sqlite",
+        path: process.env.YAKU_TM_PATH ?? "yaku-tm.sqlite",
+      }),
   };
   return createApp(resolved);
 }
@@ -3935,6 +4813,7 @@ Expected: PASS (3 tests).
 - [ ] **Step 9: Typecheck + commit**
 
 Run: `pnpm --filter @yaku/api typecheck`
+
 ```bash
 git add packages/api pnpm-lock.yaml
 git commit -m "feat(api): HTTP translate endpoint + createServer"
@@ -3947,6 +4826,7 @@ git commit -m "feat(api): HTTP translate endpoint + createServer"
 ### Task 33: MCP server with translate tool
 
 **Files:**
+
 - Create: `packages/mcp/package.json`
 - Create: `packages/mcp/tsconfig.json`
 - Create: `packages/mcp/src/index.ts`
@@ -4005,18 +4885,34 @@ describe("mcp translate tool handler", () => {
     };
     const handler = makeTranslateHandler(deps);
     const out = await handler({
-      sourceLang: "en", targetLangs: ["ja"],
+      sourceLang: "en",
+      targetLangs: ["ja"],
       document: { segments: [{ id: "t", text: "Hello there now" }] },
-      config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } },
+      config: {
+        tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+        models: {
+          translator: { provider: "mock", model: "m" },
+          reviewer: { provider: "mock", model: "m" },
+        },
+      },
     });
     const parsed = JSON.parse(out.content[0]!.text);
     expect(parsed.results[0].segments[0].translatedText).toBe("やあ");
   });
 
   it("rejects invalid input", async () => {
-    const deps = { provider: new MockProvider({}), tm: new SqliteTranslationMemory(":memory:") };
+    const deps = {
+      provider: new MockProvider({}),
+      tm: new SqliteTranslationMemory(":memory:"),
+    };
     const handler = makeTranslateHandler(deps);
-    await expect(handler({ sourceLang: "en", targetLangs: [], document: { segments: [] } } as any)).rejects.toThrow();
+    await expect(
+      handler({
+        sourceLang: "en",
+        targetLangs: [],
+        document: { segments: [] },
+      } as any),
+    ).rejects.toThrow();
   });
 });
 ```
@@ -4033,8 +4929,12 @@ Expected: FAIL.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
-  translate, TranslationRequestSchema, createProvider, createTranslationMemory,
-  type TranslateDeps, type TranslationRequest,
+  translate,
+  TranslationRequestSchema,
+  createProvider,
+  createTranslationMemory,
+  type TranslateDeps,
+  type TranslationRequest,
 } from "@yaku/core";
 
 export interface ToolContent {
@@ -4058,10 +4958,11 @@ export function createMcpServer(deps: TranslateDeps): McpServer {
     "translate",
     {
       title: "Translate",
-      description: "Agentic translation of a structured document into one or more target languages.",
+      description:
+        "Agentic translation of a structured document into one or more target languages.",
       inputSchema: TranslationRequestSchema.shape,
     },
-    async (args) => handler(args)
+    async (args) => handler(args),
   );
 
   server.registerTool(
@@ -4075,10 +4976,14 @@ export function createMcpServer(deps: TranslateDeps): McpServer {
         namespace: TranslationRequestSchema.shape.sourceLang.optional(),
       },
     },
-    async (args: { sourceLang?: string; targetLang?: string; namespace?: string }) => {
+    async (args: {
+      sourceLang?: string;
+      targetLang?: string;
+      namespace?: string;
+    }) => {
       await deps.tm.invalidate(args);
       return { content: [{ type: "text", text: "ok" }] };
-    }
+    },
   );
 
   return server;
@@ -4087,8 +4992,13 @@ export function createMcpServer(deps: TranslateDeps): McpServer {
 // Run directly over stdio.
 if (import.meta.url === `file://${process.argv[1]}`) {
   const deps: TranslateDeps = {
-    provider: createProvider({ provider: process.env.YAKU_PROVIDER ?? "openai" }),
-    tm: createTranslationMemory({ backend: "sqlite", path: process.env.YAKU_TM_PATH ?? "yaku-tm.sqlite" }),
+    provider: createProvider({
+      provider: process.env.YAKU_PROVIDER ?? "openai",
+    }),
+    tm: createTranslationMemory({
+      backend: "sqlite",
+      path: process.env.YAKU_TM_PATH ?? "yaku-tm.sqlite",
+    }),
   };
   const server = createMcpServer(deps);
   const transport = new StdioServerTransport();
@@ -4109,6 +5019,7 @@ Expected: PASS (2 tests).
 - [ ] **Step 8: Typecheck + commit**
 
 Run: `pnpm --filter @yaku/mcp typecheck`
+
 ```bash
 git add packages/mcp pnpm-lock.yaml
 git commit -m "feat(mcp): MCP server with translate + tm_invalidate tools"
@@ -4121,45 +5032,75 @@ git commit -m "feat(mcp): MCP server with translate + tm_invalidate tools"
 ### Task 34: Cross-surface contract test
 
 **Files:**
+
 - Test: `packages/core/src/contract.test.ts`
 
 - [ ] **Step 1: Write the test asserting invariants hold end-to-end**
 
 ```typescript
 import { describe, it, expect } from "vitest";
-import { translate, MockProvider, SqliteTranslationMemory, type TranslationRequest } from "./index.js";
+import {
+  translate,
+  MockProvider,
+  SqliteTranslationMemory,
+  type TranslationRequest,
+} from "./index.js";
 
-const provider = () => new MockProvider({
-  translator: [
-    { translations: { title: "ようこそ", body: "本文です" } },
-    { translations: { title: "환영", body: "본문입니다" } },
-  ],
-  reviewer: [
-    { passed: true, confidence: { title: 0.9, body: 0.9 }, critique: "" },
-    { passed: true, confidence: { title: 0.9, body: 0.9 }, critique: "" },
-  ],
-});
+const provider = () =>
+  new MockProvider({
+    translator: [
+      { translations: { title: "ようこそ", body: "本文です" } },
+      { translations: { title: "환영", body: "본문입니다" } },
+    ],
+    reviewer: [
+      { passed: true, confidence: { title: 0.9, body: 0.9 }, critique: "" },
+      { passed: true, confidence: { title: 0.9, body: 0.9 }, critique: "" },
+    ],
+  });
 
 const req: TranslationRequest = {
-  sourceLang: "en", targetLangs: ["ja", "ko"],
-  document: { segments: [
-    { id: "title", text: "Welcome here now", metadata: { group: "g", order: 0 } },
-    { id: "body", text: "This is the body text", metadata: { group: "g", order: 1 } },
-    { id: "brand", text: "Acme", metadata: { doNotTranslate: true } },
-  ] },
-  config: { tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 }, models: { translator: { provider: "mock", model: "m" }, reviewer: { provider: "mock", model: "m" } } } as any,
+  sourceLang: "en",
+  targetLangs: ["ja", "ko"],
+  document: {
+    segments: [
+      {
+        id: "title",
+        text: "Welcome here now",
+        metadata: { group: "g", order: 0 },
+      },
+      {
+        id: "body",
+        text: "This is the body text",
+        metadata: { group: "g", order: 1 },
+      },
+      { id: "brand", text: "Acme", metadata: { doNotTranslate: true } },
+    ],
+  },
+  config: {
+    tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+    models: {
+      translator: { provider: "mock", model: "m" },
+      reviewer: { provider: "mock", model: "m" },
+    },
+  } as any,
 };
 
 describe("end-to-end contract", () => {
   it("every input id appears exactly once per language", async () => {
-    const res = await translate(req, { provider: provider(), tm: new SqliteTranslationMemory(":memory:") });
+    const res = await translate(req, {
+      provider: provider(),
+      tm: new SqliteTranslationMemory(":memory:"),
+    });
     for (const lr of res.results) {
       const ids = lr.segments.map((s) => s.id).sort();
       expect(ids).toEqual(["body", "brand", "title"]);
     }
   });
   it("do-not-translate segments are verbatim and skipped in every language", async () => {
-    const res = await translate(req, { provider: provider(), tm: new SqliteTranslationMemory(":memory:") });
+    const res = await translate(req, {
+      provider: provider(),
+      tm: new SqliteTranslationMemory(":memory:"),
+    });
     for (const lr of res.results) {
       const brand = lr.segments.find((s) => s.id === "brand")!;
       expect(brand.status).toBe("skipped");
@@ -4167,9 +5108,16 @@ describe("end-to-end contract", () => {
     }
   });
   it("sourceHash is identical across languages for the same segment", async () => {
-    const res = await translate(req, { provider: provider(), tm: new SqliteTranslationMemory(":memory:") });
-    const ja = res.results.find((r) => r.targetLang === "ja")!.segments.find((s) => s.id === "title")!;
-    const ko = res.results.find((r) => r.targetLang === "ko")!.segments.find((s) => s.id === "title")!;
+    const res = await translate(req, {
+      provider: provider(),
+      tm: new SqliteTranslationMemory(":memory:"),
+    });
+    const ja = res.results
+      .find((r) => r.targetLang === "ja")!
+      .segments.find((s) => s.id === "title")!;
+    const ko = res.results
+      .find((r) => r.targetLang === "ko")!
+      .segments.find((s) => s.id === "title")!;
     expect(ja.sourceHash).toBe(ko.sourceHash);
   });
 });
@@ -4190,6 +5138,7 @@ git commit -m "test(core): end-to-end multi-language contract invariants"
 ### Task 35: Full build, full test suite, README
 
 **Files:**
+
 - Create: `README.md`
 
 - [ ] **Step 1: Run the full test suite**
@@ -4216,16 +5165,18 @@ Agentic translation engine: review/refine loop, native multi-language output,
 storage-agnostic structured I/O, translation memory. CLI + HTTP API + MCP.
 
 ## Packages
+
 - `@yaku/core` — the engine (translate(), schemas, providers, TM, gates)
-- `@yaku/cli`  — `yaku translate --in req.json --out res.json`
-- `@yaku/api`  — `POST /translate`
-- `@yaku/mcp`  — MCP server exposing the `translate` tool
+- `@yaku/cli` — `yaku translate --in req.json --out res.json`
+- `@yaku/api` — `POST /translate`
+- `@yaku/mcp` — MCP server exposing the `translate` tool
 
 ## Quick start
+
 \`\`\`bash
 pnpm install && pnpm build
 echo '{"sourceLang":"en","targetLangs":["ja"],"document":{"segments":[{"id":"t","text":"Hello"}]}}' \
-  | OPENAI_API_KEY=sk-... node packages/cli/dist/index.js translate
+ | OPENAI_API_KEY=sk-... node packages/cli/dist/index.js translate
 \`\`\`
 
 See `docs/superpowers/specs/2026-06-26-yaku-translation-engine-design.md` for the full design.

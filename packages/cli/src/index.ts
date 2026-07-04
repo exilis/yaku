@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
 import { Command } from "commander";
-import { createProvider, createTranslationMemory, type TranslateDeps } from "@yaku/core";
+import {
+  createProvider,
+  createTranslationMemory,
+  type TranslateDeps,
+} from "@yaku/core";
 import { runTranslate } from "./translate-cmd.js";
 import { tmInvalidate, tmExport, tmImport } from "./tm-cmd.js";
 import { statusToExitCode } from "./exit-code.js";
@@ -19,13 +23,23 @@ program
   .option("--trace <level>", "none|summary|full")
   .option("--source <lang>", "override source language")
   .option("--target <langs>", "override target languages (comma-separated)")
-  .option("--profile-base <dir>", "apply the active autotune profile from this dir as config defaults")
+  .option(
+    "--profile-base <dir>",
+    "apply the active autotune profile from this dir as config defaults",
+  )
   .action(async (opts) => {
-    const raw = opts.in ? readFileSync(opts.in, "utf8") : readFileSync(0, "utf8");
+    const raw = opts.in
+      ? readFileSync(opts.in, "utf8")
+      : readFileSync(0, "utf8");
     const request = JSON.parse(raw);
-    if (opts.trace) request.config = { ...(request.config ?? {}), trace: opts.trace };
+    if (opts.trace)
+      request.config = { ...(request.config ?? {}), trace: opts.trace };
     if (opts.source) request.sourceLang = opts.source;
-    if (opts.target) request.targetLangs = String(opts.target).split(",").map((s: string) => s.trim()).filter(Boolean);
+    if (opts.target)
+      request.targetLangs = String(opts.target)
+        .split(",")
+        .map((s: string) => s.trim())
+        .filter(Boolean);
 
     let finalRequest = request;
     if (opts.profileBase) {
@@ -48,17 +62,29 @@ program
 const tmCmd = program.command("tm").description("Manage translation memory");
 tmCmd
   .command("invalidate")
-  .option("--tm <path>", "SQLite TM path", ":memory:")
+  .requiredOption("--tm <path>", "SQLite TM path")
   .option("--source <lang>")
   .option("--target <lang>")
   .option("--namespace <ns>")
+  .option("--all", "confirm wiping ALL entries (required when no filter given)")
   .action(async (o) => {
+    // Guard: with no filter the DELETE matches every row. Require an explicit
+    // --all so a bare `tm invalidate` can't silently wipe the whole TM.
+    if (!o.source && !o.target && !o.namespace && !o.all) {
+      throw new Error(
+        "tm invalidate without a filter would delete ALL entries; pass --source/--target/--namespace, or --all to confirm",
+      );
+    }
     const tm = createTranslationMemory({ backend: "sqlite", path: o.tm });
-    await tmInvalidate(tm, { sourceLang: o.source, targetLang: o.target, namespace: o.namespace });
+    await tmInvalidate(tm, {
+      sourceLang: o.source,
+      targetLang: o.target,
+      namespace: o.namespace,
+    });
   });
 tmCmd
   .command("export")
-  .option("--tm <path>", "SQLite TM path", ":memory:")
+  .requiredOption("--tm <path>", "SQLite TM path")
   .action(async (o) => {
     const tm = createTranslationMemory({ backend: "sqlite", path: o.tm });
     process.stdout.write(JSON.stringify(await tmExport(tm), null, 2) + "\n");
@@ -74,6 +100,8 @@ tmCmd
   });
 
 program.parseAsync(process.argv).catch((err) => {
-  process.stderr.write(`yaku: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(
+    `yaku: ${err instanceof Error ? err.message : String(err)}\n`,
+  );
   process.exit(2);
 });

@@ -88,10 +88,11 @@ export async function runGroupLoop(
 
   const needLLM = group.segments.filter((s) => !reused.has(s.id));
 
-  // All exact hits → done.
+  // All exact hits → done. Zero LLM iterations ran, so report 0 (reporting 1
+  // would inflate summary.iterationsTotal for TM-heavy documents).
   if (needLLM.length === 0) {
     trace.finish("accepted");
-    return finalize(group, reused, {}, {}, 1, "accepted", trace);
+    return finalize(group, reused, {}, {}, 0, "accepted", trace);
   }
 
   // 2-5. DRAFT → GATES → REVIEW → REVISE

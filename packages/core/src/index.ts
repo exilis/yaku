@@ -1,3 +1,5 @@
+export const VERSION = "0.1.0";
+
 // Schemas & types (the I/O contract)
 export * from "./schemas/index.js";
 
@@ -5,19 +7,8 @@ export * from "./schemas/index.js";
 export { translate } from "./orchestrator/translate.js";
 export type { TranslateDeps } from "./orchestrator/translate.js";
 export { translateBatch } from "./batch/runner.js";
-export { DEFAULT_TEMPLATES, resolveTemplates } from "./orchestrator/prompts.js";
-export type {
-  PromptTemplates,
-  PromptTemplateOverrides,
-} from "./orchestrator/prompts.js";
-
-// Trace types (attached to responses when config.trace != "none")
-export type {
-  StopReason,
-  IterationTrace,
-  GroupTraceJSON,
-  DocumentTrace,
-} from "./trace/trace.js";
+export { DEFAULT_TEMPLATES } from "./orchestrator/prompts.js";
+export type { PromptTemplates } from "./orchestrator/prompts.js";
 
 // Providers
 export type {
@@ -26,7 +17,7 @@ export type {
   TokenUsage,
 } from "./providers/types.js";
 export { MockProvider } from "./providers/mock.js";
-export { OpenAIProvider, OPENAI_PRICING } from "./providers/openai.js";
+export { OpenAIProvider } from "./providers/openai.js";
 export { createProvider } from "./providers/factory.js";
 export type { ProviderConfig } from "./providers/factory.js";
 

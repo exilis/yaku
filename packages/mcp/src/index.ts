@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { pathToFileURL } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -22,15 +21,11 @@ export function makeTranslateHandler(
   profileBase?: string,
 ) {
   return async (raw: unknown): Promise<ToolContent> => {
-    // Validate the raw input first (reject garbage early), but merge the
-    // profile over the RAW value: parsing materializes nested Zod defaults
-    // (e.g. tm.fuzzyThreshold), which would clobber the profile's tuned
-    // values in the merge. Only fields the caller actually sent should win.
     let request: TranslationRequest = TranslationRequestSchema.parse(raw);
     if (profileBase) {
       const { applyProfile } = await import("@yaku/autotune");
       request = TranslationRequestSchema.parse(
-        applyProfile(raw as Record<string, unknown>, profileBase),
+        applyProfile(request, profileBase),
       );
     }
     const res = await translate(request, deps);
@@ -125,12 +120,7 @@ export function createMcpServer(
 }
 
 // Run directly over stdio.
-// pathToFileURL handles spaces/percent-chars in paths that a naive
-// `file://${argv[1]}` string comparison would miss.
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   const deps: TranslateDeps = {
     provider: createProvider({
       provider: process.env.YAKU_PROVIDER ?? "openai",

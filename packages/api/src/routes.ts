@@ -27,28 +27,25 @@ export function createApp(
         400,
       );
     }
-    // Merge the profile over the RAW body, not the parsed request: parsing
-    // materializes nested Zod defaults (e.g. tm.fuzzyThreshold), which would
-    // then clobber the profile's tuned values in the one-level-deep merge.
-    // Only fields the caller actually sent should win over the profile.
-    let request = parsed.data;
+    let request: Record<string, unknown> = parsed.data as Record<
+      string,
+      unknown
+    >;
     if (opts?.profileBase) {
       const { applyProfile } = await import("@yaku/autotune");
-      const merged = TranslationRequestSchema.safeParse(
-        applyProfile(raw as Record<string, unknown>, opts.profileBase),
-      );
-      if (!merged.success) {
-        return c.json(
-          {
-            error: "profile merge produced invalid request",
-            issues: merged.error.issues,
-          },
-          400,
-        );
-      }
-      request = merged.data;
+      request = applyProfile(request, opts.profileBase);
     }
-    const res = await translate(request, deps);
+    const merged = TranslationRequestSchema.safeParse(request);
+    if (!merged.success) {
+      return c.json(
+        {
+          error: "profile merge produced invalid request",
+          issues: merged.error.issues,
+        },
+        400,
+      );
+    }
+    const res = await translate(merged.data, deps);
     return c.json(res);
   });
 

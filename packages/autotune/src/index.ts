@@ -1,3 +1,5 @@
+export const AUTOTUNE_VERSION = "0.1.0";
+
 export * from "./types.js";
 export { DEFAULT_PRICING, estimateUsd } from "./pricing.js";
 export { loadGold, sampleRecords, MIN_GOLD } from "./gold.js";

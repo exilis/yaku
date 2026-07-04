@@ -117,11 +117,7 @@ export async function translate(
     results,
     summary: docSummary,
   };
-  // Attach traces when the base config enables them OR any per-language
-  // override collected traces — otherwise a `{ trace: "none", perLanguage:
-  // { ja: { trace: "full" } } }` config would collect traces and silently
-  // drop them.
-  if (baseConfig.trace !== "none" || documentTraces.length > 0) {
+  if (baseConfig.trace !== "none") {
     (response as { trace?: unknown }).trace = {
       documentId: req.document.id,
       groups: documentTraces,

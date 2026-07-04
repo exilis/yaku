@@ -10,6 +10,7 @@ export interface IterationTrace {
   draft: Record<string, string>;
   gateViolations: string[];
   reviewerPassed: boolean;
+  tmHit?: "exact" | "fuzzy" | "none";
   cost: Cost;
 }
 

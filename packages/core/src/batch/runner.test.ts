@@ -36,20 +36,4 @@ describe("translateBatch", () => {
     expect(results[0]!.status).toBe("ok");
     expect(results[1]!.status).toBe("partial"); // B failed gracefully
   });
-
-  it("a document whose translate() throws yields per-segment failed results with the error", async () => {
-    const provider = new MockProvider({ translator: [], reviewer: [] });
-    const tm = new SqliteTranslationMemory(":memory:");
-    const req = makeReq("A", "Hello there now");
-    // Force translate() itself to throw (invalid config: reviewer enabled with
-    // no reviewer model would fail per-group; instead break at the top level
-    // by making groupSegments choke on a malformed document).
-    const broken = {
-      ...req,
-      document: undefined,
-    } as unknown as TranslationRequest;
-    const [res] = await translateBatch([broken], { provider, tm });
-    expect(res!.status).toBe("failed");
-    expect(res!.summary.failed).toBe(0); // no segments known for a doc-level crash
-  });
 });

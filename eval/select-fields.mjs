@@ -39,7 +39,7 @@ const SKIP_SUBTREES = new Set([
   "url",
   "id",
   "time",
-  "start_time", // structural, except start_time.label (forced back in below)
+  "start_time", // keep label out? label is under start_time; handle below
 ]);
 
 // Some translatable leaves live under otherwise-skipped containers; allow these
@@ -50,31 +50,14 @@ const FORCE_INCLUDE_SUFFIX = [".start_time.label"];
 const STRING_ARRAY_KEYS = new Set(["highlights"]);
 
 /**
- * True if a descendant of `childPath` could still match a forced suffix, i.e.
- * some dot-boundary prefix of a forced suffix aligns with the end of
- * `childPath`. Example: childPath "data.start_time" ends with ".start_time",
- * which is a prefix of the forced suffix ".start_time.label" — descend.
- */
-function mayContainForcedLeaf(childPath) {
-  return FORCE_INCLUDE_SUFFIX.some((s) => {
-    for (let i = 1; i < s.length; i++) {
-      if (s[i] === "." && childPath.endsWith(s.slice(0, i))) return true;
-    }
-    return false;
-  });
-}
-
-/**
  * @param {any} node
  * @param {string} path
  * @param {Array<{id:string,text:string,role?:string,group?:string}>} out
- * @param {boolean} forcedOnly inside a skipped subtree: only forced-suffix
- *   leaves are translatable, everything else stays skipped.
  */
-function walk(node, path, out, role, group, forcedOnly = false) {
+function walk(node, path, out, role, group) {
   if (Array.isArray(node)) {
     const key = path.split(".").pop();
-    if (!forcedOnly && STRING_ARRAY_KEYS.has(key)) {
+    if (STRING_ARRAY_KEYS.has(key)) {
       node.forEach((v, i) => {
         if (typeof v === "string" && v.trim()) {
           out.push({ id: `${path}.${i}`, text: v, role: key, group });
@@ -82,26 +65,22 @@ function walk(node, path, out, role, group, forcedOnly = false) {
       });
       return;
     }
-    node.forEach((v, i) =>
-      walk(v, `${path}.${i}`, out, role, group, forcedOnly),
-    );
+    node.forEach((v, i) => walk(v, `${path}.${i}`, out, role, group));
     return;
   }
   if (node && typeof node === "object") {
     for (const [k, v] of Object.entries(node)) {
-      const childPath = `${path}.${k}`;
       if (SKIP_SUBTREES.has(k)) {
-        // Still allow forced suffixes inside (e.g. start_time.label): descend
-        // in forced-only mode so nothing else in the subtree leaks through.
+        // still allow forced suffixes inside (e.g. start_time.label)
+        const childPath = `${path}.${k}`;
         if (
-          mayContainForcedLeaf(childPath) ||
-          FORCE_INCLUDE_SUFFIX.some((s) => childPath.endsWith(s))
+          FORCE_INCLUDE_SUFFIX.some((s) => (childPath + ".").includes(s + "."))
         ) {
-          walk(v, childPath, out, role, group, true);
+          walk(v, childPath, out, role, group);
         }
         continue;
       }
-      walk(v, childPath, out, role, k, forcedOnly);
+      walk(v, `${path}.${k}`, out, role, k);
     }
     return;
   }
@@ -112,8 +91,10 @@ function walk(node, path, out, role, group, forcedOnly = false) {
       .split(".")
       .filter((p) => !/^\d+$/.test(p))
       .pop();
-    const forced = FORCE_INCLUDE_SUFFIX.some((s) => path.endsWith(s));
-    if (forced || (!forcedOnly && TRANSLATABLE_LEAF_KEYS.has(checkKey))) {
+    if (
+      TRANSLATABLE_LEAF_KEYS.has(checkKey) ||
+      FORCE_INCLUDE_SUFFIX.some((s) => path.endsWith(s))
+    ) {
       out.push({ id: path, text: node, role: checkKey, group });
     }
   }

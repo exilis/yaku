@@ -8,9 +8,10 @@ export async function tmInvalidate(
 }
 
 export async function tmExport(tm: TranslationMemory): Promise<TMEntry[]> {
-  if (!tm.exportAll)
+  const anyTm = tm as unknown as { exportAll?: () => Promise<TMEntry[]> };
+  if (!anyTm.exportAll)
     throw new Error("export not supported for this TM backend");
-  return tm.exportAll();
+  return anyTm.exportAll();
 }
 
 export async function tmImport(

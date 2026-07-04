@@ -62,19 +62,11 @@ program
 const tmCmd = program.command("tm").description("Manage translation memory");
 tmCmd
   .command("invalidate")
-  .requiredOption("--tm <path>", "SQLite TM path")
+  .option("--tm <path>", "SQLite TM path", ":memory:")
   .option("--source <lang>")
   .option("--target <lang>")
   .option("--namespace <ns>")
-  .option("--all", "confirm wiping ALL entries (required when no filter given)")
   .action(async (o) => {
-    // Guard: with no filter the DELETE matches every row. Require an explicit
-    // --all so a bare `tm invalidate` can't silently wipe the whole TM.
-    if (!o.source && !o.target && !o.namespace && !o.all) {
-      throw new Error(
-        "tm invalidate without a filter would delete ALL entries; pass --source/--target/--namespace, or --all to confirm",
-      );
-    }
     const tm = createTranslationMemory({ backend: "sqlite", path: o.tm });
     await tmInvalidate(tm, {
       sourceLang: o.source,
@@ -84,7 +76,7 @@ tmCmd
   });
 tmCmd
   .command("export")
-  .requiredOption("--tm <path>", "SQLite TM path")
+  .option("--tm <path>", "SQLite TM path", ":memory:")
   .action(async (o) => {
     const tm = createTranslationMemory({ backend: "sqlite", path: o.tm });
     process.stdout.write(JSON.stringify(await tmExport(tm), null, 2) + "\n");

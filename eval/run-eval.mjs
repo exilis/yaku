@@ -87,8 +87,14 @@ const runReport = {
   },
 };
 
-// Rough gpt-4o-mini pricing (USD per 1M tokens) for a cost estimate.
-const PRICE = { in: 0.15, out: 0.6 };
+// Rough pricing (USD per 1M tokens) keyed by model, for a cost estimate.
+const PRICING = {
+  "gpt-4o-mini": { in: 0.15, out: 0.6 },
+  "gpt-4o": { in: 2.5, out: 10 },
+  "gpt-4.1-mini": { in: 0.4, out: 1.6 },
+  "gpt-4.1": { in: 2.0, out: 8.0 },
+};
+const PRICE = PRICING[MODEL] ?? { in: 1.0, out: 4.0 }; // conservative fallback
 
 function estimateUsd(inTok, outTok) {
   return (inTok / 1e6) * PRICE.in + (outTok / 1e6) * PRICE.out;
@@ -215,7 +221,7 @@ console.log(
   `iterations:   ${t.iterations} (avg ${(t.iterations / Math.max(1, t.translated)).toFixed(2)} per translated seg)`,
 );
 console.log(`tokens:       ${t.inputTokens} in / ${t.outputTokens} out`);
-console.log(`est. cost:    $${t.estUsd} (gpt-4o-mini rates)`);
+console.log(`est. cost:    $${t.estUsd} (${MODEL} rates)`);
 console.log(`wall time:    ${(t.wallMs / 1000).toFixed(1)}s`);
 const allComplete = runReport.records.every((r) =>
   Object.values(r.roundTrip).every((v) => v.complete && v.noDuplicates),

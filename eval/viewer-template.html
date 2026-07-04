@@ -407,7 +407,7 @@
             );
             return `<tr>
       <td><code>${r.id}</code></td>
-      <td>${esc(r.title).slice(0, 46)}${r.title.length > 46 ? "…" : ""}</td>
+      <td>${esc(String(r.title).slice(0, 46))}${String(r.title).length > 46 ? "…" : ""}</td>
       <td>${m.segments}</td>
       ${langCells}
       <td>${m.wallMs || "—"}</td>

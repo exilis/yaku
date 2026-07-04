@@ -15,20 +15,29 @@ import { readActiveProfile } from "./profile.js";
  */
 export function applyProfile(
   request: Record<string, unknown>,
-  baseDir: string
+  baseDir: string,
 ): Record<string, unknown> {
   const profile = readActiveProfile(baseDir);
   if (!profile) return { ...request };
 
-  const reqConfig = (request.config as Record<string, unknown> | undefined) ?? {};
-  const profConfig = (profile.config as Record<string, unknown> | undefined) ?? {};
+  const reqConfig =
+    (request.config as Record<string, unknown> | undefined) ?? {};
+  const profConfig =
+    (profile.config as Record<string, unknown> | undefined) ?? {};
 
   // one-level-deep merge: profile is the base, request overrides
   const mergedConfig: Record<string, unknown> = { ...profConfig, ...reqConfig };
   for (const key of Object.keys(profConfig)) {
     const p = profConfig[key];
     const r = reqConfig[key];
-    if (p && r && typeof p === "object" && typeof r === "object" && !Array.isArray(p) && !Array.isArray(r)) {
+    if (
+      p &&
+      r &&
+      typeof p === "object" &&
+      typeof r === "object" &&
+      !Array.isArray(p) &&
+      !Array.isArray(r)
+    ) {
       mergedConfig[key] = { ...(p as object), ...(r as object) };
     }
   }

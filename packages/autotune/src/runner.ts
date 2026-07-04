@@ -1,8 +1,16 @@
 import { translate } from "@yaku/core";
-import type { LLMProvider, TranslationMemory, PromptTemplates } from "@yaku/core";
+import type {
+  LLMProvider,
+  TranslationMemory,
+  PromptTemplates,
+} from "@yaku/core";
 import type { Candidate, CandidateResult, Pricing } from "./types.js";
 import type { GoldRecord } from "./gold.js";
-import { scoreTranslation, aggregateQuality, type JudgeVerdict } from "./judge.js";
+import {
+  scoreTranslation,
+  aggregateQuality,
+  type JudgeVerdict,
+} from "./judge.js";
 import { estimateUsd, DEFAULT_PRICING } from "./pricing.js";
 
 export interface RunnerDeps {
@@ -29,7 +37,7 @@ function buildConfig(candidate: Candidate): Record<string, unknown> {
 export async function runCandidate(
   candidate: Candidate,
   records: GoldRecord[],
-  deps: RunnerDeps
+  deps: RunnerDeps,
 ): Promise<CandidateResult> {
   const pricing = deps.pricing ?? DEFAULT_PRICING;
   const maxFail = deps.maxJudgeFailFraction ?? 0.5;
@@ -45,7 +53,9 @@ export async function runCandidate(
 
   for (const record of records) {
     const req = { ...record, config: buildConfig(candidate) };
-    const sourceById = new Map(record.document.segments.map((s) => [s.id, s.text]));
+    const sourceById = new Map(
+      record.document.segments.map((s) => [s.id, s.text]),
+    );
     const res = await translate(req, { provider: deps.provider, tm: deps.tm });
 
     for (const lr of res.results) {
@@ -58,7 +68,11 @@ export async function runCandidate(
         if (seg.status === "failed" || !seg.translatedText) {
           // a hard translation failure is a gate failure (not a pass) and a zero-quality verdict
           gateTotal++;
-          verdicts.push({ score: 0, dims: { adequacy: 0, fluency: 0, terminology: 0, tone: 0 }, critique: "segment failed to translate" });
+          verdicts.push({
+            score: 0,
+            dims: { adequacy: 0, fluency: 0, terminology: 0, tone: 0 },
+            critique: "segment failed to translate",
+          });
           continue;
         }
 
@@ -68,8 +82,13 @@ export async function runCandidate(
         judgeAttempts++;
         try {
           const v = await scoreTranslation(
-            { source: sourceById.get(seg.id) ?? "", target: seg.translatedText, lang: lr.targetLang, id: seg.id },
-            { provider: deps.provider, model: deps.judgeModel }
+            {
+              source: sourceById.get(seg.id) ?? "",
+              target: seg.translatedText,
+              lang: lr.targetLang,
+              id: seg.id,
+            },
+            { provider: deps.provider, model: deps.judgeModel },
           );
           verdicts.push(v);
         } catch (err) {
@@ -84,7 +103,12 @@ export async function runCandidate(
     judgeAttempts > 0 && judgeFailures / judgeAttempts > maxFail;
 
   const agg = aggregateQuality(verdicts);
-  const estUsd = estimateUsd(deps.translatorModelForPricing, inputTokens, outputTokens, pricing);
+  const estUsd = estimateUsd(
+    deps.translatorModelForPricing,
+    inputTokens,
+    outputTokens,
+    pricing,
+  );
 
   return {
     quality: unscoreable ? 0 : agg.quality,

@@ -8,10 +8,9 @@ const DocumentSchema = z
     segments: z
       .array(SegmentSchema)
       .min(1)
-      .refine(
-        (segs) => new Set(segs.map((s) => s.id)).size === segs.length,
-        { message: "segment ids must be unique" }
-      ),
+      .refine((segs) => new Set(segs.map((s) => s.id)).size === segs.length, {
+        message: "segment ids must be unique",
+      }),
     context: z.string().optional(),
   })
   .strict();

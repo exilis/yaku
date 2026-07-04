@@ -73,7 +73,9 @@ function walk(node, path, out, role, group) {
       if (SKIP_SUBTREES.has(k)) {
         // still allow forced suffixes inside (e.g. start_time.label)
         const childPath = `${path}.${k}`;
-        if (FORCE_INCLUDE_SUFFIX.some((s) => (childPath + ".").includes(s + "."))) {
+        if (
+          FORCE_INCLUDE_SUFFIX.some((s) => (childPath + ".").includes(s + "."))
+        ) {
           walk(v, childPath, out, role, group);
         }
         continue;
@@ -85,8 +87,14 @@ function walk(node, path, out, role, group) {
   if (typeof node === "string" && node.trim()) {
     // The field key is the last non-numeric path segment (numeric segments are
     // array indices, e.g. "...requirements.0.text" -> "text").
-    const checkKey = path.split(".").filter((p) => !/^\d+$/.test(p)).pop();
-    if (TRANSLATABLE_LEAF_KEYS.has(checkKey) || FORCE_INCLUDE_SUFFIX.some((s) => path.endsWith(s))) {
+    const checkKey = path
+      .split(".")
+      .filter((p) => !/^\d+$/.test(p))
+      .pop();
+    if (
+      TRANSLATABLE_LEAF_KEYS.has(checkKey) ||
+      FORCE_INCLUDE_SUFFIX.some((s) => path.endsWith(s))
+    ) {
       out.push({ id: path, text: node, role: checkKey, group });
     }
   }

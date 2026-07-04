@@ -49,7 +49,7 @@ export function groupSegments(segments: Segment[]): SegmentGroup[] {
   return buckets.map((b) => ({
     groupKey: b.groupKey,
     segments: [...b.segments].sort(
-      (x, y) => (x.metadata?.order ?? 0) - (y.metadata?.order ?? 0)
+      (x, y) => (x.metadata?.order ?? 0) - (y.metadata?.order ?? 0),
     ),
   }));
 }

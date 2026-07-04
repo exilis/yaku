@@ -6,6 +6,8 @@ describe("semanticDrift", () => {
     expect(semanticDrift("Hello world", "Hello world")).toBeLessThan(0.05);
   });
   it("is high for unrelated back-translation", () => {
-    expect(semanticDrift("Hello world", "Goodbye moon forever")).toBeGreaterThan(0.3);
+    expect(
+      semanticDrift("Hello world", "Goodbye moon forever"),
+    ).toBeGreaterThan(0.3);
   });
 });

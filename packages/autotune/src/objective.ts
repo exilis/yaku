@@ -10,7 +10,11 @@ import type { CandidateResult, Objective } from "./types.js";
  * - If candidate clears floor and best does NOT, candidate is better.
  * - If both clear floor, cheaper wins (by > epsilon).
  */
-export function isBetter(candidate: CandidateResult, best: CandidateResult, obj: Objective): boolean {
+export function isBetter(
+  candidate: CandidateResult,
+  best: CandidateResult,
+  obj: Objective,
+): boolean {
   if (candidate.unscoreable) return false;
   const candPasses = candidate.quality >= obj.floor;
   const bestPasses = !best.unscoreable && best.quality >= obj.floor;

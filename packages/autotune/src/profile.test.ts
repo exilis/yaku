@@ -2,11 +2,21 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeProfile, readActiveProfile, setActive, appendLedger, nextVersion } from "./profile.js";
+import {
+  writeProfile,
+  readActiveProfile,
+  setActive,
+  appendLedger,
+  nextVersion,
+} from "./profile.js";
 
 let dir: string;
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "autotune-")); });
-afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "autotune-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const sampleProfile = {
   name: "activities",
@@ -15,7 +25,14 @@ const sampleProfile = {
   parentVersion: null,
   config: { maxIterations: 3 },
   promptTemplates: undefined,
-  provenance: { runId: "run-1", goldSet: "activities", sample: 6, langs: ["ja"], judgeModel: "gpt-4o", objective: { floor: 85 } },
+  provenance: {
+    runId: "run-1",
+    goldSet: "activities",
+    sample: 6,
+    langs: ["ja"],
+    judgeModel: "gpt-4o",
+    objective: { floor: 85 },
+  },
   metrics: { quality: 89, estUsd: 0.4, gatePassRate: 1 },
 };
 
@@ -46,7 +63,9 @@ describe("profile store", () => {
   it("appendLedger appends one JSON line per call", () => {
     appendLedger(dir, { runId: "r", iter: 0, decision: "baseline" });
     appendLedger(dir, { runId: "r", iter: 1, decision: "accept" });
-    const lines = readFileSync(join(dir, "ledger.jsonl"), "utf8").trim().split("\n");
+    const lines = readFileSync(join(dir, "ledger.jsonl"), "utf8")
+      .trim()
+      .split("\n");
     expect(lines).toHaveLength(2);
     expect(JSON.parse(lines[1]!).decision).toBe("accept");
   });

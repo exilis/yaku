@@ -1,6 +1,10 @@
 import type { Cost } from "../schemas/index.js";
 
-export type StopReason = "accepted" | "max-iterations" | "budget-hit" | "back-translation-ok";
+export type StopReason =
+  | "accepted"
+  | "max-iterations"
+  | "budget-hit"
+  | "back-translation-ok";
 
 export interface IterationTrace {
   draft: Record<string, string>;
@@ -20,7 +24,10 @@ export interface GroupTraceJSON {
 export class GroupTrace {
   private iterations: IterationTrace[] = [];
   private stopReason: StopReason = "accepted";
-  constructor(private groupKey: string, private targetLang: string) {}
+  constructor(
+    private groupKey: string,
+    private targetLang: string,
+  ) {}
 
   iteration(it: IterationTrace): void {
     this.iterations.push(it);

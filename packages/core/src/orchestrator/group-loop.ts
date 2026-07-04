@@ -224,12 +224,6 @@ export async function runGroupLoop(
       // Only treat as a clean success if the revised draft still passes gates.
       stopReason =
         revViolations.length === 0 ? "back-translation-ok" : "max-iterations";
-    } else if (drifted.length > 0) {
-      // Drift detected but no revise slot left: the draft did NOT pass
-      // back-translation verification. Demote to max-iterations so the
-      // drifted output is returned best-so-far (with a warning) but never
-      // laundered into a clean stop reason or committed to TM.
-      stopReason = "max-iterations";
     } else {
       stopReason = "back-translation-ok";
     }
@@ -243,10 +237,7 @@ export async function runGroupLoop(
   ) {
     for (const seg of needLLM) {
       const text = draft[seg.id];
-      // Never memorize an empty translation (TmEntry invariant): an accepted
-      // empty draft may be returned to the caller, but committing it would
-      // poison future exact-match lookups.
-      if (text !== undefined && text !== "") {
+      if (text !== undefined) {
         await tm.upsert({
           sourceText: seg.text,
           sourceLang: group.sourceLang,

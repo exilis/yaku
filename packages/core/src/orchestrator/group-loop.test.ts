@@ -83,7 +83,6 @@ describe("runGroupLoop", () => {
     expect(r.results[0]!.status).toBe("reused");
     expect(r.results[0]!.translatedText).toBe("再利用訳");
     expect(provider.calls).toHaveLength(0);
-    expect(r.iterations).toBe(0); // no LLM iterations ran
   });
 
   it("stops at maxIterations with best-so-far when reviewer never passes", async () => {

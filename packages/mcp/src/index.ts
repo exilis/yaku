@@ -44,8 +44,20 @@ export function makeInvalidateHandler(deps: TranslateDeps) {
     sourceLang?: string;
     targetLang?: string;
     namespace?: string;
+    all?: boolean;
   }): Promise<ToolContent> => {
-    await deps.tm.invalidate(args);
+    // Guard: with no filter the delete matches every row. Require an explicit
+    // `all: true` so an empty-args call can't silently wipe the whole TM.
+    if (!args.sourceLang && !args.targetLang && !args.namespace && !args.all) {
+      throw new Error(
+        "tm_invalidate without a filter would delete ALL entries; pass sourceLang/targetLang/namespace, or all: true to confirm",
+      );
+    }
+    await deps.tm.invalidate({
+      sourceLang: args.sourceLang,
+      targetLang: args.targetLang,
+      namespace: args.namespace,
+    });
     return { content: [{ type: "text", text: "ok" }] };
   };
 }
@@ -99,6 +111,10 @@ export function createMcpServer(
         sourceLang: optStr,
         targetLang: optStr,
         namespace: optStr,
+        all: z
+          .boolean()
+          .optional()
+          .describe("required confirmation when no filter is given"),
       },
     },
     async (args) =>

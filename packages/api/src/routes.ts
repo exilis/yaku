@@ -11,6 +11,13 @@ export function createApp(
 ) {
   const app = new Hono();
 
+  // Structured 500s: provider failures (e.g. missing OPENAI_API_KEY) get a
+  // JSON error body consistent with the 400 handling below, not a bare 500.
+  app.onError((err, c) => {
+    console.error(`[yaku-api] ${err.stack ?? err}`);
+    return c.json({ error: "internal error", message: err.message }, 500);
+  });
+
   app.get("/health", (c) => c.json({ status: "ok" }));
 
   app.post("/translate", async (c) => {

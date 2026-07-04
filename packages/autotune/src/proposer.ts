@@ -14,12 +14,14 @@ export const ProposalSchema = z
 
 export type Proposal = z.infer<typeof ProposalSchema>;
 
-/** Config keys the optimizer is allowed to touch (the bounded search space). */
+/** Config keys the optimizer is allowed to touch (the bounded search space).
+ *  `tm` is deliberately NOT in the list: the runner forces TM off during
+ *  evaluation (anti-gaming), so a proposed tm change would never be measured
+ *  yet would ship in the winning profile and take effect in production. */
 const ALLOWED_CONFIG_KEYS = new Set([
   "models",
   "maxIterations",
   "reviewer",
-  "tm",
   "concurrency",
 ]);
 
@@ -113,7 +115,7 @@ export function buildProposerPrompt(
     `You are optimizing a translation pipeline. Propose ONE change to improve quality and/or reduce cost.`,
   );
   lines.push(
-    `Allowed config keys: models, maxIterations (1-6), reviewer {enabled}, tm, concurrency (1-32).`,
+    `Allowed config keys: models, maxIterations (1-6), reviewer {enabled}, concurrency (1-32).`,
   );
   lines.push(
     `You may also rewrite prompt template instruction text, but you MUST keep the JSON contract lines intact (translator must keep {"translations" and reviewer must keep {"passed").`,

@@ -39,6 +39,10 @@ const TmObject = z
   })
   .strict();
 
+// NOTE: `maxUsd` is enforced PER TARGET LANGUAGE (each language gets its own
+// cost tracker), so a request with 3 target languages and maxUsd: 1 may spend
+// up to ~$3 total. It also requires a provider that reports `usage.usd`
+// (OpenAIProvider does; a custom provider that omits it never trips budgets).
 const BudgetObject = z
   .object({
     maxUsd: z.number().optional(),
@@ -46,10 +50,20 @@ const BudgetObject = z
   })
   .strict();
 
-// Loose passthrough for prompt template overrides. Strict structural validation
-// is intentionally NOT done here; the autotune package validates templates
-// separately. The engine only needs to accept + carry them through config.
-const PromptTemplatesObject = z.record(z.string(), z.any()).optional();
+// Prompt template overrides. Sections are known (translator/reviewer/
+// backTranslation) and every leaf must be a string — a malformed value (e.g. a
+// number where a template string belongs) would otherwise blow up deep inside
+// the group loop with `s.replace is not a function`. Overrides are partial:
+// the engine deep-merges them over DEFAULT_TEMPLATES at use time, so callers
+// can override a single string without supplying the whole object.
+const PromptTemplatesObject = z
+  .object({
+    translator: z.record(z.string(), z.string()).optional(),
+    reviewer: z.record(z.string(), z.string()).optional(),
+    backTranslation: z.record(z.string(), z.string()).optional(),
+  })
+  .strict()
+  .optional();
 
 const baseShape = {
   maxIterations: z.number().int().positive().default(3),

@@ -38,6 +38,9 @@ export interface TranslationMemory {
     targetLang?: string;
     namespace?: string;
   }): Promise<void>;
+  /** Dump every entry (e.g. for `yaku tm export`). Optional — backends that
+   *  cannot enumerate entries may omit it. */
+  exportAll?(): Promise<TMEntry[]>;
   /** Release any underlying resources (e.g. close the DB handle). Optional. */
   close?(): void;
 }

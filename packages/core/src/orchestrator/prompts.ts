@@ -63,6 +63,35 @@ export const DEFAULT_TEMPLATES: PromptTemplates = {
   },
 };
 
+/**
+ * Partial template overrides as they arrive via `config.promptTemplates`:
+ * any subset of sections, any subset of strings within a section.
+ */
+export interface PromptTemplateOverrides {
+  translator?: Partial<PromptTemplates["translator"]>;
+  reviewer?: Partial<PromptTemplates["reviewer"]>;
+  backTranslation?: Partial<PromptTemplates["backTranslation"]>;
+}
+
+/**
+ * Merge partial overrides over DEFAULT_TEMPLATES so callers can override a
+ * single string (e.g. just `translator.instruction`) without supplying the
+ * complete template object.
+ */
+export function resolveTemplates(
+  overrides?: PromptTemplateOverrides,
+): PromptTemplates {
+  if (!overrides) return DEFAULT_TEMPLATES;
+  return {
+    translator: { ...DEFAULT_TEMPLATES.translator, ...overrides.translator },
+    reviewer: { ...DEFAULT_TEMPLATES.reviewer, ...overrides.reviewer },
+    backTranslation: {
+      ...DEFAULT_TEMPLATES.backTranslation,
+      ...overrides.backTranslation,
+    },
+  };
+}
+
 function fill(s: string, group: AssembledGroup): string {
   return s
     .replace(/\{sourceLang\}/g, group.sourceLang)

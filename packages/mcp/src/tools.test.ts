@@ -44,14 +44,13 @@ describe("mcp translate tool handler", () => {
     };
     const handler = makeTranslateHandler(deps);
     // Deliberately malformed input (empty targetLangs/segments) to exercise the
-    // handler's validation path; the cast reaches runtime validation past the types.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // handler's validation path; the handler takes unknown so no cast is needed.
     await expect(
       handler({
         sourceLang: "en",
         targetLangs: [],
         document: { segments: [] },
-      } as any),
+      }),
     ).rejects.toThrow();
   });
 

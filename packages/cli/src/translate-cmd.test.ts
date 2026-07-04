@@ -32,14 +32,13 @@ describe("runTranslate", () => {
     const tm = new SqliteTranslationMemory(":memory:");
     // Deliberately malformed request (empty targetLangs/segments) to exercise the
     // validation path; the cast bypasses the compile-time type to reach runtime validation.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await expect(
       runTranslate(
         {
           sourceLang: "en",
           targetLangs: [],
           document: { segments: [] },
-        } as any,
+        } as unknown as Parameters<typeof runTranslate>[0],
         { provider, tm },
       ),
     ).rejects.toThrow();

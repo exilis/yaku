@@ -10,7 +10,7 @@ import {
   buildTranslatorPrompt,
   buildReviewerPrompt,
   buildBackTranslationPrompt,
-  type PromptTemplates,
+  resolveTemplates,
 } from "./prompts.js";
 import { semanticDrift } from "./back-translation.js";
 import { GroupTrace, type StopReason } from "../trace/trace.js";
@@ -51,7 +51,7 @@ export async function runGroupLoop(
 
   const trace = new GroupTrace(group.groupKey, group.targetLang);
   const ns = config.tm.namespace;
-  const templates = config.promptTemplates as PromptTemplates | undefined;
+  const templates = resolveTemplates(config.promptTemplates);
 
   // 1. TM LOOKUP
   const reused = new Map<string, { text: string; score: number }>();

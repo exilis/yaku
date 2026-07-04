@@ -57,4 +57,27 @@ describe("config", () => {
   it("maxIterations: 0 is rejected", () => {
     expect(() => TranslationConfigSchema.parse({ maxIterations: 0 })).toThrow();
   });
+
+  it("accepts partial promptTemplates with string leaves", () => {
+    const c = TranslationConfigSchema.parse({
+      promptTemplates: { translator: { instruction: "Do it." } },
+    });
+    expect(c.promptTemplates?.translator?.instruction).toBe("Do it.");
+  });
+
+  it("rejects promptTemplates with a non-string leaf", () => {
+    expect(() =>
+      TranslationConfigSchema.parse({
+        promptTemplates: { translator: { instruction: 123 } },
+      }),
+    ).toThrow();
+  });
+
+  it("rejects promptTemplates with an unknown section", () => {
+    expect(() =>
+      TranslationConfigSchema.parse({
+        promptTemplates: { summarizer: { instruction: "x" } },
+      }),
+    ).toThrow();
+  });
 });

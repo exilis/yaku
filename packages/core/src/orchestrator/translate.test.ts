@@ -147,4 +147,32 @@ describe("translate", () => {
     expect(typeof sumGroup.iterations).toBe("number"); // summarized to a count
     expect(Array.isArray(fullGroup.iterations)).toBe(true); // full detail retained
   });
+
+  it("attaches traces collected via a per-language override even when base trace is none", async () => {
+    const provider = new MockProvider({
+      translator: [{ translations: { t: "訳" } }],
+      reviewer: [{ passed: true, confidence: { t: 0.9 }, critique: "" }],
+    });
+    const req: TranslationRequest = {
+      sourceLang: "en",
+      targetLangs: ["ja"],
+      document: { id: "d", segments: [{ id: "t", text: "Hello there now" }] },
+      config: {
+        trace: "none",
+        perLanguage: { ja: { trace: "full" } },
+        tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+        models: {
+          translator: { provider: "mock", model: "m" },
+          reviewer: { provider: "mock", model: "m" },
+        },
+      },
+    };
+    const res = await translate(req, {
+      provider,
+      tm: new SqliteTranslationMemory(":memory:"),
+    });
+    const trace = res.trace as { groups: unknown[] } | undefined;
+    expect(trace).toBeDefined();
+    expect(trace!.groups.length).toBe(1);
+  });
 });

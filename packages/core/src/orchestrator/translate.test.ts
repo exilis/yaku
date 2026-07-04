@@ -106,7 +106,7 @@ describe("translate", () => {
           translator: { provider: "mock", model: "m" },
           reviewer: { provider: "mock", model: "m" },
         },
-        budget: { maxUsd: 0 },
+        budget: { maxUsd: 0, onExceed: "best-so-far" },
       } satisfies TranslationRequest["config"],
     };
     const res = await translate(r4, { provider, tm });

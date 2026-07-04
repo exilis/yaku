@@ -49,6 +49,23 @@ describe("SqliteTranslationMemory", () => {
     expect(matches.length).toBe(1);
     expect(matches[0]!.score).toBeGreaterThan(0.5);
   });
+  it("semantic/both strategies degrade to lexical (no embedding support)", async () => {
+    const m = tm();
+    await m.upsert({
+      sourceText: "hello world",
+      sourceLang: "en",
+      targetLang: "ja",
+      translatedText: "X",
+      sourceHash: "h",
+    });
+    for (const strategy of ["semantic", "both"] as const) {
+      const matches = await m.lookupFuzzy("hello worlds", "en", "ja", {
+        threshold: 0.5,
+        strategy,
+      });
+      expect(matches.length).toBe(1);
+    }
+  });
   it("invalidate removes entries by filter", async () => {
     const m = tm();
     await m.upsert({

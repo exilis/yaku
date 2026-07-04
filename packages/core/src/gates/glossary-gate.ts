@@ -14,10 +14,7 @@ export const glossaryGate: Gate = {
         );
         if (!sourceHasTerm) continue;
         if (entry.target) {
-          // Honor caseSensitive on the target side too: a case-insensitive
-          // entry must not flag the model for changing the target's casing
-          // (relevant for Latin-script targets).
-          if (!contains(translated, entry.target, entry.caseSensitive)) {
+          if (!translated.includes(entry.target)) {
             violations.push({
               gate: "glossary",
               segmentId: seg.id,

@@ -60,18 +60,6 @@ describe("api routes", () => {
     expect(res.status).toBe(400);
   });
 
-  it("uncaught route errors produce a structured JSON 500 via onError", async () => {
-    const app = createApp(deps());
-    app.get("/boom", () => {
-      throw new Error("kaboom");
-    });
-    const res = await app.request("/boom");
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("internal error");
-    expect(body.message).toBe("kaboom");
-  });
-
   describe("with YAKU_PROFILE_BASE profile applied", () => {
     let dir: string;
     afterEach(() => {

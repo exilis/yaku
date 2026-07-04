@@ -15,7 +15,7 @@ export function estimateUsd(
   model: string,
   inputTokens: number,
   outputTokens: number,
-  pricing: Pricing = DEFAULT_PRICING
+  pricing: Pricing = DEFAULT_PRICING,
 ): number {
   const p = pricing[model] ?? FALLBACK;
   return (inputTokens / 1e6) * p.in + (outputTokens / 1e6) * p.out;

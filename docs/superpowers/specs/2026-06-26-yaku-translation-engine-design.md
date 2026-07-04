@@ -5,8 +5,8 @@
 
 ## 1. Summary
 
-**yaku** is a production-quality translation engine built around an *agentic
-refine loop* rather than one-shot LLM translation. A draft is produced, then
+**yaku** is a production-quality translation engine built around an _agentic
+refine loop_ rather than one-shot LLM translation. A draft is produced, then
 iteratively reviewed and refined against deterministic quality gates and an
 independent LLM-as-judge, with optional back-translation verification, until it
 passes or a budget is hit.
@@ -16,7 +16,7 @@ API**, and **MCP server** — all sharing a single, Zod-validated structured I/O
 contract.
 
 The engine is **storage-agnostic**: input and output are structured documents of
-*segments* keyed by stable ids. This directly serves the motivating use case —
+_segments_ keyed by stable ids. This directly serves the motivating use case —
 web-page content stored across separate DB fields must be assembled together for
 full context before translation, then written back to the original separate
 fields. The caller owns DB read/write and maps segment ids ↔ DB fields; the
@@ -30,6 +30,7 @@ cross-language consistency.
 ## 2. Goals & Non-Goals
 
 ### Goals
+
 - Agentic review/refine loop producing production-quality output.
 - Structured input/output suitable for round-tripping into separate DB fields.
 - Full context assembly across fragmented fields, with per-id write-back.
@@ -42,6 +43,7 @@ cross-language consistency.
 - Observability: per-document run traces, token/cost accounting, budget caps.
 
 ### Non-Goals (v1)
+
 - The engine owning DB schema / read-write adapters (caller owns persistence).
 - Durable job queue / async worker model for the API (documented future ext).
 - Runtime plugin discovery for surfaces (interfaces are compile-time).
@@ -67,6 +69,7 @@ yaku/  (pnpm monorepo, TypeScript strict)
 ```
 
 ### core internal modules (each a focused, independently testable unit)
+
 - `schemas/` — Zod schemas for Request/Response/Segment/Config. Types via
   `z.infer`. **Single source of truth** for the I/O contract across all surfaces.
 - `orchestrator/` — the agentic refine loop (§6).
@@ -81,6 +84,7 @@ yaku/  (pnpm monorepo, TypeScript strict)
 - `trace/` + `cost/` — run traces, token/cost accounting, budget enforcement.
 
 ### Rationale
+
 Chosen over (a) a single multi-entrypoint package — which bundles API/MCP/CLI
 deps together and enforces boundaries only by convention — and (b) a
 plugin-registry architecture — over-engineered for v1 (YAGNI). The monorepo
@@ -94,6 +98,7 @@ All schemas are Zod (in `@yaku/core/schemas`); TypeScript types are derived via
 `z.infer`. This contract is shared verbatim by CLI, API, and MCP.
 
 ### TranslationRequest
+
 ```
 TranslationRequest {
   sourceLang: string | "auto"        // e.g. "en", or auto-detect
@@ -129,6 +134,7 @@ GlossaryEntry {
 ```
 
 ### TranslationResponse
+
 ```
 TranslationResponse {
   status: "ok" | "partial" | "failed"   // worst across all languages
@@ -164,6 +170,7 @@ SegmentResult {
 ```
 
 ### Guarantees (enforced in core)
+
 1. Every input segment id appears exactly once in every `LanguageResult.segments`.
 2. `doNotTranslate` segments returned verbatim, status `skipped`.
 3. Placeholders/variables (`{name}`, `%s`, `{{x}}`, `<b>…</b>`) preserved —
@@ -179,6 +186,7 @@ Multi-target is native (`targetLangs[]`). The **source is the single anchor** fo
 everything shared; only genuinely language-specific details vary.
 
 ### Shared once across all languages (consistency anchors)
+
 - Source auto-detection — resolved one time.
 - Context assembly — segments arranged into the context block exactly once;
   every language translates from the same assembled understanding.
@@ -188,12 +196,14 @@ everything shared; only genuinely language-specific details vary.
 - Segment structure & ids — identical id set guaranteed in every `LanguageResult`.
 
 ### Allowed to vary per language (only where correctness requires)
-- Forced glossary *mappings* (e.g. "Sign in" → "ログイン" ja vs "로그인" ko),
+
+- Forced glossary _mappings_ (e.g. "Sign in" → "ログイン" ja vs "로그인" ko),
   scoped via `GlossaryEntry.lang`.
 - Config such as tone/formality, via optional `config.perLanguage[lang]` override.
 - Per-language status (one locale can be `partial` without affecting others).
 
 ### Rule: global-by-default, override opt-in
+
 Glossary and config default to **global**. If the caller does nothing, every
 language uses the same glossary and config — consistency is the default. Per-
 language variation is introduced only deliberately, exactly where divergence is
@@ -249,8 +259,9 @@ group is the unit translated together for context.
 ```
 
 ### Key properties
+
 - Cheap deterministic gates run before the expensive reviewer.
-- Reviewer defaults to a *different* model than the translator (unbiased judging).
+- Reviewer defaults to a _different_ model than the translator (unbiased judging).
 - Reviewer judges the whole group together (coherence) but emits per-segment
   confidence.
 - Fuzzy TM is a hint, never auto-accepted — preserves quality while saving effort.
@@ -258,10 +269,12 @@ group is the unit translated together for context.
   forever or failing the whole document.
 
 ### Defaults
+
 - `maxIterations` = 3 (draft + up to 2 revisions).
 - Reviewer enabled; back-translation disabled (opt-in).
 
 ### Trace
+
 Each iteration records: draft, gate results, reviewer verdict, TM hit type,
 tokens/cost, and the final **stop reason** (`accepted` / `max-iterations` /
 `budget-hit` / `back-translation-ok`). This is the opt-in `DocumentTrace`
@@ -270,7 +283,9 @@ tokens/cost, and the final **stop reason** (`accepted` / `max-iterations` /
 ## 7. Core Interfaces
 
 ### LLMProvider (core/providers)
+
 Narrow, engine-owned abstraction with per-role model selection.
+
 ```
 interface LLMProvider {
   name: string
@@ -284,6 +299,7 @@ interface LLMProvider {
   }): Promise<{ value: T; usage: TokenUsage }>
 }
 ```
+
 - Adapters: OpenAI, Anthropic, Google (extensible). May be backed by a
   multi-provider SDK to avoid hand-writing every adapter.
 - **Rate-limit / exponential backoff / retry live here** — all surfaces benefit.
@@ -291,7 +307,9 @@ interface LLMProvider {
 - `TokenUsage` flows into cost/budget accounting.
 
 ### TranslationMemory (core/memory)
+
 Pluggable; both fuzzy strategies; namespace-scoped.
+
 ```
 interface TranslationMemory {
   lookupExact(sourceText, sourceLang, targetLang, namespace?): Promise<TMEntry | null>
@@ -301,6 +319,7 @@ interface TranslationMemory {
   invalidate(filter): Promise<void>
 }
 ```
+
 - **SQLite adapter** (default; CLI/local): exact via index; fuzzy via
   trigram/edit-distance; optional embedding column for semantic.
 - **Postgres adapter** (API/MCP shared): exact via index; fuzzy via `pgvector`
@@ -313,13 +332,16 @@ interface TranslationMemory {
 - Keyed by (sourceText, sourceLang, targetLang, namespace).
 
 ### Gate (core/gates)
+
 Uniform validator shape; list is extensible.
+
 ```
 interface Gate {
   name: string
   check(group: AssembledGroup, draft: DraftResult, ctx): GateViolation[]
 }
 ```
+
 Built-ins: placeholders, markup, glossary, length, leftover-source. Run in
 cheap-first order; violations are machine-readable and fed into the revise prompt.
 
@@ -327,6 +349,7 @@ cheap-first order; violations are machine-readable and fed into the revise promp
 
 `TranslationConfig` (Zod; all optional with sensible defaults). Global with
 per-language overrides per the consistency rule.
+
 ```
 TranslationConfig {
   maxIterations: 3
@@ -344,6 +367,7 @@ TranslationConfig {
   perLanguage?: { [lang]: PartialConfig }   // opt-in overrides; inherits global
 }
 ```
+
 **Resolution order:** built-in defaults → engine config file
 (`yaku.config.{ts,json}`) → request `config` → per-language override.
 **Secrets** (API keys) come from environment only — never from request bodies.
@@ -354,6 +378,7 @@ All thin wrappers over `core.translate(request)`. Same Zod validation everywhere
 no logic duplication.
 
 ### CLI — @yaku/cli (`yaku` command)
+
 - `yaku translate --in request.json --out response.json` — structured file I/O.
 - stdin/stdout piping; `--source en --target ja,ko,fr` shorthand;
   `--config yaku.config.json`; `--trace full`.
@@ -361,12 +386,14 @@ no logic duplication.
 - Exit codes reflect status: `ok`=0, `partial`=1, `failed`=2 (scripting-friendly).
 
 ### API — @yaku/api (`createServer()`)
+
 - `POST /translate` — body = `TranslationRequest`, returns `TranslationResponse`.
   Zod-validated; structured 400 on bad input.
 - `GET /health`. Optional API-key auth middleware. Can point at shared Postgres TM.
 - **Synchronous** (bounded-parallel) in v1; durable queue is a future extension.
 
 ### MCP — @yaku/mcp (stdio, official SDK)
+
 - Tool `translate` — input schema = the same Zod `TranslationRequest` (as JSON
   Schema); output = `TranslationResponse`. Lets an AI agent call yaku as a
   structured tool.
@@ -374,6 +401,7 @@ no logic duplication.
 - Shares core schemas, so the tool contract cannot drift from CLI/API.
 
 ## 10. Error Handling & Resilience
+
 - **Per-segment isolation:** failing segment → `status: "failed"` + `error`;
   language/document becomes `partial`; never aborts siblings.
 - **Per-document isolation:** in a batch, one document failing doesn't kill the
@@ -392,6 +420,7 @@ no logic duplication.
   call.
 
 ## 11. Testing Strategy
+
 - **Unit tests** per core unit: gates (table-driven: placeholders, markup,
   glossary, length, leftovers), assembly/de-assembly (id round-trip), sourceHash
   stability, config resolution/merge, TM adapters (in-memory SQLite).
@@ -406,6 +435,7 @@ no logic duplication.
 - TDD: tests first for gates, schemas, and the loop's decision logic.
 
 ## 12. Project Conventions
+
 - TypeScript strict; Zod as single source of truth for types (`z.infer`).
 - pnpm workspaces + Turbo (or tsc project references) for build orchestration.
 - Vitest for tests; ESLint + Prettier.
@@ -413,6 +443,7 @@ no logic duplication.
 - Secrets via environment only.
 
 ## 13. Future Extensions (out of scope for v1)
+
 - Durable job queue / async workers for very large API batches.
 - Additional LLM provider adapters.
 - Runtime plugin discovery for surfaces/providers.

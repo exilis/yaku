@@ -19,7 +19,9 @@ const ModelsObject = z
   })
   .strict();
 
-const ReviewerObject = z.object({ enabled: z.boolean().default(true) }).strict();
+const ReviewerObject = z
+  .object({ enabled: z.boolean().default(true) })
+  .strict();
 
 const BackTranslationObject = z
   .object({
@@ -93,10 +95,18 @@ export const TranslationConfigSchema = z
 export type TranslationConfig = z.infer<typeof TranslationConfigSchema>;
 export type PartialConfig = z.infer<typeof PartialConfigSchema>;
 
-export const DEFAULT_CONFIG: TranslationConfig = TranslationConfigSchema.parse({});
+export const DEFAULT_CONFIG: TranslationConfig = TranslationConfigSchema.parse(
+  {},
+);
 
 type NestedKey = "tm" | "reviewer" | "backTranslation" | "budget" | "models";
-const NESTED_KEYS: NestedKey[] = ["tm", "reviewer", "backTranslation", "budget", "models"];
+const NESTED_KEYS: NestedKey[] = [
+  "tm",
+  "reviewer",
+  "backTranslation",
+  "budget",
+  "models",
+];
 
 /**
  * Merge `override` over `base` one level deep for the known nested object keys
@@ -111,7 +121,7 @@ const NESTED_KEYS: NestedKey[] = ["tm", "reviewer", "backTranslation", "budget",
  */
 function deepMergeConfig(
   base: Record<string, unknown>,
-  override: Record<string, unknown>
+  override: Record<string, unknown>,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base, ...override };
   for (const key of NESTED_KEYS) {
@@ -136,20 +146,20 @@ function deepMergeConfig(
  */
 export function resolveConfig(
   input: z.input<typeof TranslationConfigSchema> = {},
-  lang?: string
+  lang?: string,
 ): TranslationConfig {
   const merged = TranslationConfigSchema.parse(
     deepMergeConfig(
       DEFAULT_CONFIG as Record<string, unknown>,
-      input as Record<string, unknown>
-    )
+      input as Record<string, unknown>,
+    ),
   );
   if (!lang || !merged.perLanguage?.[lang]) return merged;
   const override = merged.perLanguage[lang];
   return TranslationConfigSchema.parse(
     deepMergeConfig(
       merged as Record<string, unknown>,
-      override as Record<string, unknown>
-    )
+      override as Record<string, unknown>,
+    ),
   );
 }

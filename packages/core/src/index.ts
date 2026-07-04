@@ -11,7 +11,11 @@ export { DEFAULT_TEMPLATES } from "./orchestrator/prompts.js";
 export type { PromptTemplates } from "./orchestrator/prompts.js";
 
 // Providers
-export type { LLMProvider, EmbeddingProvider, TokenUsage } from "./providers/types.js";
+export type {
+  LLMProvider,
+  EmbeddingProvider,
+  TokenUsage,
+} from "./providers/types.js";
 export { MockProvider } from "./providers/mock.js";
 export { OpenAIProvider } from "./providers/openai.js";
 export { createProvider } from "./providers/factory.js";

@@ -36,7 +36,9 @@ for (const rec of report.records) {
   const segs = selectSegments(source);
   const translated = {};
   for (const lang of langs) {
-    translated[lang] = JSON.parse(readFileSync(`${OUT_DIR}/${id}.${lang}.json`, "utf8"));
+    translated[lang] = JSON.parse(
+      readFileSync(`${OUT_DIR}/${id}.${lang}.json`, "utf8"),
+    );
   }
   const fields = segs.map((s) => {
     const row = { id: s.id, role: s.role, source: s.text, translations: {} };
@@ -66,7 +68,7 @@ const json = JSON.stringify(dataset);
 const html = renderHtml(json);
 writeFileSync(`${OUT_DIR}/viewer.html`, html);
 console.log(
-  `wrote ${OUT_DIR}/viewer.html (${(html.length / 1024).toFixed(1)} KB, ${records.length} records, ${langs.join("+")})`
+  `wrote ${OUT_DIR}/viewer.html (${(html.length / 1024).toFixed(1)} KB, ${records.length} records, ${langs.join("+")})`,
 );
 
 function renderHtml(dataJson) {

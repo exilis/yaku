@@ -16,9 +16,9 @@ segment ids so the caller writes each piece back to its own field.
 
 - `@yaku/core` — the engine: `translate()`, Zod I/O schemas, the agentic refine loop,
   pluggable LLM providers, pluggable SQLite/Postgres translation memory, deterministic gates.
-- `@yaku/cli`  — `yaku translate` / `yaku tm` commands.
-- `@yaku/api`  — HTTP server: `POST /translate`, `GET /health`.
-- `@yaku/mcp`  — MCP server exposing `translate` + `tm_invalidate` tools.
+- `@yaku/cli` — `yaku translate` / `yaku tm` commands.
+- `@yaku/api` — HTTP server: `POST /translate`, `GET /health`.
+- `@yaku/mcp` — MCP server exposing `translate` + `tm_invalidate` tools.
 - `@yaku/autotune` — autonomous optimizer: tunes config knobs + prompt templates to
   maximize quality (LLM-as-judge on a held-out gold set) while minimizing cost,
   saving winners as versioned profiles.

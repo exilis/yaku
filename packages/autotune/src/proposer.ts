@@ -15,7 +15,13 @@ export const ProposalSchema = z
 export type Proposal = z.infer<typeof ProposalSchema>;
 
 /** Config keys the optimizer is allowed to touch (the bounded search space). */
-const ALLOWED_CONFIG_KEYS = new Set(["models", "maxIterations", "reviewer", "tm", "concurrency"]);
+const ALLOWED_CONFIG_KEYS = new Set([
+  "models",
+  "maxIterations",
+  "reviewer",
+  "tm",
+  "concurrency",
+]);
 
 const MAX_ITERATIONS_RANGE: [number, number] = [1, 6];
 const CONCURRENCY_RANGE: [number, number] = [1, 32];
@@ -48,25 +54,43 @@ export function validateCandidate(candidate: Candidate): ValidationResult {
   // 2. numeric knob ranges (must be finite integers within bounds)
   const maxIter = candidate.config.maxIterations;
   if (maxIter !== undefined && !inIntRange(maxIter, MAX_ITERATIONS_RANGE)) {
-    return { ok: false, reason: `maxIterations must be an integer in ${MAX_ITERATIONS_RANGE.join("-")}` };
+    return {
+      ok: false,
+      reason: `maxIterations must be an integer in ${MAX_ITERATIONS_RANGE.join("-")}`,
+    };
   }
   const concurrency = candidate.config.concurrency;
-  if (concurrency !== undefined && !inIntRange(concurrency, CONCURRENCY_RANGE)) {
-    return { ok: false, reason: `concurrency must be an integer in ${CONCURRENCY_RANGE.join("-")}` };
+  if (
+    concurrency !== undefined &&
+    !inIntRange(concurrency, CONCURRENCY_RANGE)
+  ) {
+    return {
+      ok: false,
+      reason: `concurrency must be an integer in ${CONCURRENCY_RANGE.join("-")}`,
+    };
   }
 
   // 3. prompt template JSON-contract guard
   const pt = candidate.promptTemplates as
-    | { translator?: { jsonFormat?: string }; reviewer?: { jsonFormat?: string } }
+    | {
+        translator?: { jsonFormat?: string };
+        reviewer?: { jsonFormat?: string };
+      }
     | undefined;
   if (pt) {
     const tj = pt.translator?.jsonFormat;
     if (tj !== undefined && !tj.includes('{"translations"')) {
-      return { ok: false, reason: 'translator.jsonFormat must keep the {"translations" contract' };
+      return {
+        ok: false,
+        reason: 'translator.jsonFormat must keep the {"translations" contract',
+      };
     }
     const rj = pt.reviewer?.jsonFormat;
     if (rj !== undefined && !rj.includes('{"passed"')) {
-      return { ok: false, reason: 'reviewer.jsonFormat must keep the {"passed" contract' };
+      return {
+        ok: false,
+        reason: 'reviewer.jsonFormat must keep the {"passed" contract',
+      };
     }
   }
 
@@ -79,20 +103,37 @@ export interface ProposeDeps {
   maxRetries: number;
 }
 
-export function buildProposerPrompt(best: Candidate, metrics: CandidateResult, rejection?: string): string {
+export function buildProposerPrompt(
+  best: Candidate,
+  metrics: CandidateResult,
+  rejection?: string,
+): string {
   const lines: string[] = [];
-  lines.push(`You are optimizing a translation pipeline. Propose ONE change to improve quality and/or reduce cost.`);
-  lines.push(`Allowed config keys: models, maxIterations (1-6), reviewer {enabled}, tm, concurrency (1-32).`);
-  lines.push(`You may also rewrite prompt template instruction text, but you MUST keep the JSON contract lines intact (translator must keep {"translations" and reviewer must keep {"passed").`);
-  lines.push(`Return JSON: {"config": {<partial config>}, "promptTemplates": <optional full PromptTemplates>, "rationale": "<one line>"}.`);
+  lines.push(
+    `You are optimizing a translation pipeline. Propose ONE change to improve quality and/or reduce cost.`,
+  );
+  lines.push(
+    `Allowed config keys: models, maxIterations (1-6), reviewer {enabled}, tm, concurrency (1-32).`,
+  );
+  lines.push(
+    `You may also rewrite prompt template instruction text, but you MUST keep the JSON contract lines intact (translator must keep {"translations" and reviewer must keep {"passed").`,
+  );
+  lines.push(
+    `Return JSON: {"config": {<partial config>}, "promptTemplates": <optional full PromptTemplates>, "rationale": "<one line>"}.`,
+  );
   lines.push(``);
   lines.push(`Current best config: ${JSON.stringify(best.config)}`);
-  lines.push(`Current metrics: quality=${metrics.quality.toFixed(1)} (min ${metrics.qualityMin.toFixed(1)}), estUsd=${metrics.estUsd.toFixed(4)}, gatePassRate=${metrics.gatePassRate.toFixed(2)}`);
+  lines.push(
+    `Current metrics: quality=${metrics.quality.toFixed(1)} (min ${metrics.qualityMin.toFixed(1)}), estUsd=${metrics.estUsd.toFixed(4)}, gatePassRate=${metrics.gatePassRate.toFixed(2)}`,
+  );
   if (metrics.critiques.length) {
     lines.push(`Judge critiques (use these to guide prompt/quality changes):`);
     for (const c of metrics.critiques.slice(0, 10)) lines.push(`- ${c}`);
   }
-  if (rejection) lines.push(`\nYour previous proposal was rejected: ${rejection}. Propose a different, valid change.`);
+  if (rejection)
+    lines.push(
+      `\nYour previous proposal was rejected: ${rejection}. Propose a different, valid change.`,
+    );
   return lines.join("\n");
 }
 
@@ -100,7 +141,7 @@ export function buildProposerPrompt(best: Candidate, metrics: CandidateResult, r
 export async function propose(
   best: Candidate,
   metrics: CandidateResult,
-  deps: ProposeDeps
+  deps: ProposeDeps,
 ): Promise<Candidate | null> {
   let rejection: string | undefined;
   for (let attempt = 0; attempt < deps.maxRetries; attempt++) {

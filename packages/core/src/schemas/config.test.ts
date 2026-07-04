@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { TranslationConfigSchema, DEFAULT_CONFIG, resolveConfig } from "./config.js";
+import {
+  TranslationConfigSchema,
+  DEFAULT_CONFIG,
+  resolveConfig,
+} from "./config.js";
 
 describe("config", () => {
   it("parses an empty config and applies defaults", () => {

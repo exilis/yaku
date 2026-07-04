@@ -162,6 +162,54 @@ describe("runGroupLoop", () => {
     expect(r.results[0]!.translatedText).toBe("改訂稿");
   });
 
+  it("demotes to max-iterations when drift is detected but no revise slot remains", async () => {
+    // maxIterations: 1 → the accepted draft consumed the only slot, so the
+    // drifted output must NOT earn back-translation-ok or a TM commit.
+    const provider = new MockProvider({
+      translator: [{ translations: { s1: "初稿" } }],
+      reviewer: [{ passed: true, confidence: { s1: 0.9 }, critique: "" }],
+      backTranslator: [{ translations: { s1: "totally unrelated text here" } }],
+    });
+    const tm = new SqliteTranslationMemory(":memory:");
+    const cfg2 = resolveConfig({
+      maxIterations: 1,
+      models: {
+        translator: { provider: "mock", model: "m" },
+        reviewer: { provider: "mock", model: "m" },
+        backTranslator: { provider: "mock", model: "m" },
+      },
+      backTranslation: { enabled: true, driftThreshold: 0.2 },
+    });
+    const r = await runGroupLoop(group(), {
+      provider,
+      tm,
+      config: cfg2,
+      cost: new CostTracker(),
+    });
+    expect(r.stopReason).toBe("max-iterations"); // demoted, not laundered
+    expect(r.results[0]!.translatedText).toBe("初稿"); // best-so-far returned
+    expect(r.results[0]!.warnings).toContain("stopped: max-iterations");
+    // Nothing committed to TM.
+    expect(await tm.lookupExact("Hello world friend", "en", "ja")).toBeNull();
+  });
+
+  it("never commits an empty accepted translation to TM", async () => {
+    const provider = new MockProvider({
+      translator: [{ translations: { s1: "" } }], // accepted but empty
+      reviewer: [{ passed: true, confidence: { s1: 0.9 }, critique: "" }],
+    });
+    const tm = new SqliteTranslationMemory(":memory:");
+    const r = await runGroupLoop(group(), {
+      provider,
+      tm,
+      config: cfg,
+      cost: new CostTracker(),
+    });
+    expect(r.results[0]!.translatedText).toBe(""); // returned to caller as-is
+    // ...but the empty translation is never memorized.
+    expect(await tm.lookupExact("Hello world friend", "en", "ja")).toBeNull();
+  });
+
   it("handles a mix of reused (exact TM) and freshly translated segments, every id once", async () => {
     const tm = new SqliteTranslationMemory(":memory:");
     await tm.upsert({

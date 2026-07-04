@@ -9,7 +9,7 @@
 //   OPENAI_API_KEY=$(cat .openai-api-key) node eval/run-eval.mjs \
 //     --records 192745,193628,204263 --langs ja,ko --model gpt-4o-mini
 
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import {
   translate,
@@ -42,6 +42,9 @@ if (!process.env.OPENAI_API_KEY) {
   );
   process.exit(1);
 }
+
+// OUT_DIR is gitignored, so it does not exist on a fresh clone.
+mkdirSync(OUT_DIR, { recursive: true });
 
 // Shared provider + TM across the whole run so TM reuse can kick in.
 const provider = new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY });
@@ -95,6 +98,7 @@ const overallStart = performance.now();
 
 for (const id of recordIds) {
   const record = JSON.parse(readFileSync(`${DATA_DIR}/${id}.json`, "utf8"));
+  const title = record?.data?.title ?? id;
   const segments = selectSegments(record);
   if (segments.length === 0) {
     console.warn(`[${id}] no translatable segments, skipping`);
@@ -108,7 +112,7 @@ for (const id of recordIds) {
     targetLangs: LANGS,
     document: {
       id,
-      context: `Travel activity listing: "${record.data.title}". Translate marketing and policy copy naturally for travellers.`,
+      context: `Travel activity listing: "${title}". Translate marketing and policy copy naturally for travellers.`,
       segments: segments.map((s) => ({
         id: s.id,
         text: s.text,
@@ -144,7 +148,7 @@ for (const id of recordIds) {
 
   const rec = {
     id,
-    title: record.data.title.slice(0, 60),
+    title: String(title).slice(0, 60),
     segments: segments.length,
     wallMs: Math.round(wallMs),
     status: res.status,

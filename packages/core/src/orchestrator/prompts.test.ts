@@ -3,6 +3,7 @@ import {
   buildTranslatorPrompt,
   buildReviewerPrompt,
   buildBackTranslationPrompt,
+  resolveTemplates,
   DEFAULT_TEMPLATES,
 } from "./prompts.js";
 import { ReviewSchema } from "./reviewer.js";
@@ -97,5 +98,37 @@ describe("prompt templates", () => {
     const draft = { title: "Acme へようこそ" };
     const p = buildBackTranslationPrompt(group, draft);
     expect(p).toContain("Translate the following from ja back to en.");
+  });
+});
+
+describe("resolveTemplates", () => {
+  it("returns DEFAULT_TEMPLATES when no overrides given", () => {
+    expect(resolveTemplates()).toBe(DEFAULT_TEMPLATES);
+    expect(resolveTemplates(undefined)).toBe(DEFAULT_TEMPLATES);
+  });
+
+  it("merges a single-field override over the defaults", () => {
+    const t = resolveTemplates({
+      translator: { instruction: "Custom {sourceLang}->{targetLang}." },
+    });
+    expect(t.translator.instruction).toBe("Custom {sourceLang}->{targetLang}.");
+    // Sibling fields survive a partial override.
+    expect(t.translator.jsonFormat).toBe(
+      DEFAULT_TEMPLATES.translator.jsonFormat,
+    );
+    // Untouched sections stay at defaults.
+    expect(t.reviewer).toEqual(DEFAULT_TEMPLATES.reviewer);
+    expect(t.backTranslation).toEqual(DEFAULT_TEMPLATES.backTranslation);
+  });
+
+  it("merges overrides across multiple sections independently", () => {
+    const t = resolveTemplates({
+      reviewer: { instruction: "Audit hard." },
+      backTranslation: { instruction: "Back it up." },
+    });
+    expect(t.reviewer.instruction).toBe("Audit hard.");
+    expect(t.reviewer.judgment).toBe(DEFAULT_TEMPLATES.reviewer.judgment);
+    expect(t.backTranslation.instruction).toBe("Back it up.");
+    expect(t.translator).toEqual(DEFAULT_TEMPLATES.translator);
   });
 });

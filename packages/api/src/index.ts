@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./routes.js";
 import {
@@ -24,7 +25,12 @@ export function createServer(deps?: Partial<TranslateDeps>) {
 }
 
 // Run directly: node dist/index.js
-if (import.meta.url === `file://${process.argv[1]}`) {
+// pathToFileURL handles spaces/percent-chars in paths that a naive
+// `file://${argv[1]}` string comparison would miss.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   const app = createServer();
   const port = Number(process.env.PORT ?? 3000);
   serve({ fetch: app.fetch, port });

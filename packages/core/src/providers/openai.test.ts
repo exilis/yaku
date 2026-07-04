@@ -42,6 +42,67 @@ describe("OpenAIProvider", () => {
     expect(r.usage.outputTokens).toBe(4);
   });
 
+  it("attributes a USD cost from the pricing table so budgets can trip", async () => {
+    const fakeClient = {
+      chat: {
+        completions: {
+          create: vi.fn().mockResolvedValue({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({ translations: { s1: "x" } }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 1_000_000, completion_tokens: 1_000_000 },
+          }),
+        },
+      },
+    };
+    const p = new OpenAIProvider({
+      client: fakeClient as unknown as FakeClient,
+    });
+    const r = await p.complete({
+      role: "translator",
+      system: "sys",
+      prompt: "p",
+      schema,
+      model: "gpt-4o", // $2.5/M in + $10/M out
+    });
+    expect(r.usage.usd).toBeCloseTo(12.5, 6);
+  });
+
+  it("uses a caller-supplied pricing override for unknown models", async () => {
+    const fakeClient = {
+      chat: {
+        completions: {
+          create: vi.fn().mockResolvedValue({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({ translations: { s1: "x" } }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 2_000_000, completion_tokens: 0 },
+          }),
+        },
+      },
+    };
+    const p = new OpenAIProvider({
+      client: fakeClient as unknown as FakeClient,
+      pricing: { "my-model": { in: 3, out: 9 } },
+    });
+    const r = await p.complete({
+      role: "translator",
+      system: "sys",
+      prompt: "p",
+      schema,
+      model: "my-model",
+    });
+    expect(r.usage.usd).toBeCloseTo(6, 6);
+  });
+
   it("retries then throws on repeated invalid JSON", async () => {
     const fakeClient = {
       chat: {

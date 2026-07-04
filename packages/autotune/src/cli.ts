@@ -63,6 +63,18 @@ program
     try {
       const floor = Number(opts.floor);
       const sample = Number(opts.sample);
+      if (!Number.isFinite(floor) || floor < 0 || floor > 100) {
+        console.error(
+          `ERROR: --floor must be a number 0-100, got "${opts.floor}".`,
+        );
+        process.exit(2);
+      }
+      if (!Number.isInteger(sample) || sample < 1) {
+        console.error(
+          `ERROR: --sample must be a positive integer, got "${opts.sample}".`,
+        );
+        process.exit(2);
+      }
       const runId = `run-${new Date().toISOString().replace(/[:.]/g, "-")}`;
       const seed = Date.now() & 0x7fffffff;
       const langs: string[] | undefined = opts.langs
@@ -185,7 +197,11 @@ program
         },
       };
       const profilePath = writeProfile(opts.base, profile);
-      if (!opts.dryRun) setActive(opts.base, opts.profile, version);
+      // Activate only when the winner reproduced the quality floor on the FULL
+      // gold set. An unconfirmed winner is still written as a versioned
+      // artifact for inspection, but never becomes the active profile.
+      const activated = confirmed && !opts.dryRun;
+      if (activated) setActive(opts.base, opts.profile, version);
 
       const outDir = join(opts.base, "out");
       mkdirSync(outDir, { recursive: true });
@@ -201,9 +217,15 @@ program
         `**Stop reason:** ${result.stopReason}`,
         `**Iterations:** ${result.iterations}`,
         `**Total spend (search):** $${result.spendUsd.toFixed(4)}`,
-        `**Winner confirmed on full gold set:** ${confirmed ? "yes" : "NO — kept search-best"}`,
+        `**Winner confirmed on full gold set:** ${confirmed ? "yes" : "NO — kept search-best metrics"}`,
         `**Winning change rationale:** ${result.best.rationale ?? "(baseline unchanged)"}`,
-        `**Profile written:** ${profilePath}${opts.dryRun ? " (dry-run, not activated)" : " (active)"}`,
+        `**Profile written:** ${profilePath}${
+          activated
+            ? " (active)"
+            : opts.dryRun
+              ? " (dry-run, not activated)"
+              : " (NOT activated — failed full-set floor validation)"
+        }`,
       ].join("\n");
       writeFileSync(join(outDir, `${runId}.md`), report);
 
@@ -238,4 +260,7 @@ program
     console.log(readFileSync(path, "utf8"));
   });
 
-program.parseAsync(process.argv);
+program.parseAsync(process.argv).catch((err) => {
+  console.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(2);
+});

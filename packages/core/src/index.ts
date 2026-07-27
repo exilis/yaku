@@ -27,6 +27,17 @@ export type {
 } from "./providers/types.js";
 export { MockProvider } from "./providers/mock.js";
 export { OpenAIProvider, OPENAI_PRICING } from "./providers/openai.js";
+export { OpenAICompatibleProvider } from "./providers/openai-compatible.js";
+export type {
+  OpenAICompatibleOptions,
+  CostOf,
+  RawUsage,
+} from "./providers/openai-compatible.js";
+export {
+  OpenRouterProvider,
+  OPENROUTER_BASE_URL,
+} from "./providers/openrouter.js";
+export type { OpenRouterProviderOptions } from "./providers/openrouter.js";
 export { createProvider } from "./providers/factory.js";
 export type { ProviderConfig } from "./providers/factory.js";
 

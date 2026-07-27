@@ -49,6 +49,20 @@ Flags:
 
 Exit codes: `0` ok, `1` partial, `2` failed. Use `--provider mock` to validate wiring without an API key.
 
+### Providers
+
+| `--provider`        | Key env var                                         | Notes                                                                                                                                    |
+| ------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `openai`            | `OPENAI_API_KEY`                                    | Cost estimated from a local pricing table (`OPENAI_PRICING`).                                                                            |
+| `openrouter`        | `OPENROUTER_API_KEY`                                | Cost reported by OpenRouter per call.                                                                                                    |
+| `openai-compatible` | `OPENAI_API_KEY` (or the endpoint's own convention) | Any other OpenAI-compatible endpoint — Groq, Together, a local vLLM — reachable via `--base-url <url>` (required), with no code changes. |
+| `mock`              | —                                                   | Test/smoke provider; throws on use, useful for validating wiring.                                                                        |
+
+`config.budget.maxUsd` can only be enforced for providers that report a dollar
+cost — today that's `openai` (estimated) and `openrouter` (reported). The
+generic `openai-compatible` provider reports no cost, so `maxUsd` is not
+enforced against those endpoints.
+
 Manage translation memory:
 
 ```bash
@@ -79,13 +93,15 @@ invalidate requires `all: true`).
 
 Both API and MCP servers honor these env vars:
 
-| Variable            | Default          | Meaning                                            |
-| ------------------- | ---------------- | -------------------------------------------------- |
-| `OPENAI_API_KEY`    | —                | OpenAI credential (required with openai provider)  |
-| `YAKU_PROVIDER`     | `openai`         | LLM provider name                                  |
-| `YAKU_TM_PATH`      | `yaku-tm.sqlite` | SQLite translation-memory path                     |
-| `YAKU_PROFILE_BASE` | unset            | autotune dir whose active profile becomes defaults |
-| `PORT` (API only)   | `3000`           | HTTP listen port                                   |
+| Variable             | Default          | Meaning                                                                |
+| -------------------- | ---------------- | ---------------------------------------------------------------------- |
+| `OPENAI_API_KEY`     | —                | OpenAI credential (required with openai provider)                      |
+| `OPENROUTER_API_KEY` | —                | OpenRouter credential (required with openrouter provider)              |
+| `YAKU_PROVIDER`      | `openai`         | LLM provider name: `openai`\|`openrouter`\|`openai-compatible`\|`mock` |
+| `YAKU_BASE_URL`      | unset            | base URL for `openai-compatible` (required for that provider)          |
+| `YAKU_TM_PATH`       | `yaku-tm.sqlite` | SQLite translation-memory path                                         |
+| `YAKU_PROFILE_BASE`  | unset            | autotune dir whose active profile becomes defaults                     |
+| `PORT` (API only)    | `3000`           | HTTP listen port                                                       |
 
 ## Autotune (self-improving optimizer)
 

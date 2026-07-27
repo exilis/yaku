@@ -150,6 +150,7 @@ if (
   const deps: TranslateDeps = {
     provider: createProvider({
       provider: process.env.YAKU_PROVIDER ?? "openai",
+      baseURL: process.env.YAKU_BASE_URL,
     }),
     tm: createTranslationMemory({
       backend: "sqlite",

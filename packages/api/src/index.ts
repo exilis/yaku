@@ -13,7 +13,10 @@ export function createServer(deps?: Partial<TranslateDeps>) {
   const resolved: TranslateDeps = {
     provider:
       deps?.provider ??
-      createProvider({ provider: process.env.YAKU_PROVIDER ?? "openai" }),
+      createProvider({
+        provider: process.env.YAKU_PROVIDER ?? "openai",
+        baseURL: process.env.YAKU_BASE_URL,
+      }),
     tm:
       deps?.tm ??
       createTranslationMemory({

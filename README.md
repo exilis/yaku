@@ -83,6 +83,21 @@ Do not treat `maxUsd` as a guaranteed spend cap for `openrouter` or
 `openai-compatible` without confirming cost is actually being reported and
 priced correctly for your setup.
 
+**A run can report an unmeasured cost.** Once any call in a language goes
+unpriced, that language's `summary.cost.usd` is **absent** (not `0`) for the
+rest of the run — `0` always means a real, measured zero (e.g. a language
+served entirely from translation memory); absence means nothing was ever
+measured. If you set `maxUsd` for that language, it never trips — an
+unmeasured total cannot be compared against a ceiling — and the response
+marks `summary.budgetUnenforceable: true` so you can tell "the budget was
+never in force" apart from "the budget held". This is reachable today with
+`openrouter` (BYOK routing omitting `usage.cost`) and, routinely, with
+`openai-compatible` (a local endpoint with no pricing to report at all). A
+fully-priced `openai` run is unaffected: `usd` stays a number and
+`budgetUnenforceable` never appears. All three surfaces (CLI, HTTP API, MCP)
+report this identically, since they all return the same `translate()`
+response.
+
 Manage translation memory:
 
 ```bash

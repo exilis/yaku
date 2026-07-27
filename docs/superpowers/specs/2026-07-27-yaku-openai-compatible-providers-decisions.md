@@ -147,6 +147,24 @@ today the answer is "nothing, quietly". The provider therefore surfaces a missin
 cost rather than swallowing it, and the gap is recorded in
 `docs/allium/drift-notes/`.
 
+> **Amendment, 2026-07-27 — superseded.** The last sentence above ("the gap is
+> recorded in `docs/allium/drift-notes/`") is stale. On review the gap was
+> revisited and reclassified: it is not merely a pre-existing precondition
+> becoming reachable, but a _new, reachable state of a spec'd rule_ —
+> `LanguageResult.cost_usd` can now be unmeasured (`null`), which is
+> observable directly in the response body via a derived
+> `budget_unenforceable` flag. That is exactly the kind of behaviour the
+> allium contract is meant to describe, not implementation detail. The gap was
+> therefore closed in the spec itself
+> (`docs/allium/yaku-core.allium`: `LanguageResult.cost_usd`/
+> `budget_unenforceable`, rules `AccumulateReportedCost`,
+> `LeaveCostUnmeasured`, and `StopAtBudget`'s new precondition), with the
+> drift note (`docs/allium/drift-notes/2026-07-27-budget-without-cost-reporting.md`)
+> retained as the historical record of how the gap was found and reasoned
+> about, not as the resolution. The engine-side implementation (`CostTracker`,
+> `summarize()`/`aggregate()` in `packages/core/src/orchestrator/translate.ts`)
+> followed in the same pass.
+
 ## Why this is mostly outside the allium contract
 
 `docs/allium/yaku-core.allium` declares its exclusions at the top, and the first
@@ -163,6 +181,17 @@ The one place this brushes the contract is `StopAtBudget`'s cost-reporting
 precondition, discussed above. That is a pre-existing gap this change makes
 reachable rather than a new behaviour, so it goes to a drift note rather than
 into the spec.
+
+> **Amendment, 2026-07-27 — superseded.** This paragraph's framing ("a
+> pre-existing gap ... so it goes to a drift note rather than into the spec")
+> was revisited and does not hold. The review's argument: making a
+> precondition _reachable_ is not itself outside the contract when the
+> reachable state has an observable shape the contract must now describe —
+> here, `cost_usd` going from "always a number" to "sometimes absent", and a
+> new derived `budget_unenforceable` outcome in the response body. That is a
+> new reachable state of a spec'd rule (`StopAtBudget`), not provider
+> internals, so it belongs in the spec, not only in a drift note. See the
+> amendment under Decision 4 above for the resulting spec and engine changes.
 
 ## External constraints
 

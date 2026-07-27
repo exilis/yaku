@@ -38,6 +38,12 @@ const SummarySchema = z
     iterationsTotal: z.number().int().nonnegative(),
     cost: CostSchema,
     budgetHit: z.boolean().optional(),
+    // Derived (spec: LanguageResult.budget_unenforceable): the caller set a
+    // budget but a provider in this scope reported no cost, so nothing was
+    // ever measured to compare against the ceiling. Distinct from budgetHit
+    // (the ceiling was measured and reached) and omitted whenever no budget
+    // was set or every cost was measured.
+    budgetUnenforceable: z.boolean().optional(),
   })
   .strict();
 

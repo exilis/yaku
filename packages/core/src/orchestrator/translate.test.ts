@@ -175,4 +175,184 @@ describe("translate", () => {
     expect(trace).toBeDefined();
     expect(trace!.groups.length).toBe(1);
   });
+
+  // Pins non-breaking behavior (spec resolution note: "a cost-reporting
+  // provider produces exactly the response it does today"). A fully-priced
+  // provider must never surface the new unmeasured-cost state.
+  it("an all-priced run reports usd as a number and never sets budgetUnenforceable", async () => {
+    const provider = new MockProvider(
+      {
+        translator: [{ translations: { x: "訳" } }],
+        reviewer: [{ passed: true, confidence: { x: 0.9 }, critique: "" }],
+      },
+      { usd: 0.02 },
+    );
+    const tm = new SqliteTranslationMemory(":memory:");
+    const priced: TranslationRequest = {
+      sourceLang: "en",
+      targetLangs: ["ja"],
+      document: { segments: [{ id: "x", text: "Hello there now" }] },
+      config: {
+        tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+        models: {
+          translator: { provider: "mock", model: "m" },
+          reviewer: { provider: "mock", model: "m" },
+        },
+        budget: { maxUsd: 10, onExceed: "best-so-far" },
+      } satisfies TranslationRequest["config"],
+    };
+    const res = await translate(priced, { provider, tm });
+    const summary = res.results[0]!.summary;
+    expect(typeof summary.cost.usd).toBe("number");
+    expect(summary.cost.usd).toBeCloseTo(0.04); // translator + reviewer calls
+    expect(summary.budgetHit).toBeUndefined();
+    expect(summary.budgetUnenforceable).toBeUndefined();
+    expect(typeof res.summary.cost.usd).toBe("number");
+    expect(res.summary.budgetUnenforceable).toBeUndefined();
+    // budgetUnenforceable must not appear in the serialized (JSON) response
+    // at all — this is the "no new field surfaces" guarantee from the spec's
+    // resolution note. (The in-memory key can exist with value `undefined`;
+    // what matters is that JSON.stringify, which every surface uses to
+    // respond, drops it.)
+    const serialized = JSON.parse(JSON.stringify(summary));
+    expect(
+      Object.prototype.hasOwnProperty.call(serialized, "budgetUnenforceable"),
+    ).toBe(false);
+  });
+
+  describe("unmeasured cost (spec: LeaveCostUnmeasured / budget_unenforceable)", () => {
+    it("reports cost.usd as absent when the provider omits usd", async () => {
+      const provider = new MockProvider(
+        {
+          translator: [{ translations: { x: "訳" } }],
+          reviewer: [{ passed: true, confidence: { x: 0.9 }, critique: "" }],
+        },
+        { reportsCost: false },
+      );
+      const tm = new SqliteTranslationMemory(":memory:");
+      const req5: TranslationRequest = {
+        sourceLang: "en",
+        targetLangs: ["ja"],
+        document: { segments: [{ id: "x", text: "Hello there now" }] },
+        config: {
+          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+          models: {
+            translator: { provider: "mock", model: "m" },
+            reviewer: { provider: "mock", model: "m" },
+          },
+        } satisfies TranslationRequest["config"],
+      };
+      const res = await translate(req5, { provider, tm });
+      expect(res.results[0]!.summary.cost.usd).toBeUndefined();
+      expect(res.summary.cost.usd).toBeUndefined();
+    });
+
+    it("sets budgetUnenforceable when a budget is set but the provider reports no cost", async () => {
+      const provider = new MockProvider(
+        {
+          translator: [{ translations: { x: "訳" } }],
+          reviewer: [{ passed: true, confidence: { x: 0.9 }, critique: "" }],
+        },
+        { reportsCost: false },
+      );
+      const tm = new SqliteTranslationMemory(":memory:");
+      const req6: TranslationRequest = {
+        sourceLang: "en",
+        targetLangs: ["ja"],
+        document: { segments: [{ id: "x", text: "Hello there now" }] },
+        config: {
+          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+          models: {
+            translator: { provider: "mock", model: "m" },
+            reviewer: { provider: "mock", model: "m" },
+          },
+          budget: { maxUsd: 5, onExceed: "best-so-far" },
+        } satisfies TranslationRequest["config"],
+      };
+      const res = await translate(req6, { provider, tm });
+      const summary = res.results[0]!.summary;
+      expect(summary.budgetUnenforceable).toBe(true);
+      // The budget must never trip on an unmeasured total.
+      expect(summary.budgetHit).toBeUndefined();
+      expect(res.summary.budgetUnenforceable).toBe(true);
+    });
+
+    it("does not flag budgetUnenforceable when no budget was set, even if cost is unmeasured", async () => {
+      const provider = new MockProvider(
+        {
+          translator: [{ translations: { x: "訳" } }],
+          reviewer: [{ passed: true, confidence: { x: 0.9 }, critique: "" }],
+        },
+        { reportsCost: false },
+      );
+      const tm = new SqliteTranslationMemory(":memory:");
+      const req7: TranslationRequest = {
+        sourceLang: "en",
+        targetLangs: ["ja"],
+        document: { segments: [{ id: "x", text: "Hello there now" }] },
+        config: {
+          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+          models: {
+            translator: { provider: "mock", model: "m" },
+            reviewer: { provider: "mock", model: "m" },
+          },
+        } satisfies TranslationRequest["config"],
+      };
+      const res = await translate(req7, { provider, tm });
+      expect(res.results[0]!.summary.budgetUnenforceable).toBeUndefined();
+    });
+
+    it("keeps the document-level cost.usd unmeasured when only one of two languages is unpriced (stickiness at aggregate level)", async () => {
+      // translate() processes targetLangs sequentially, so the first two
+      // calls (translator+reviewer) belong to "ja" and report a cost; the
+      // next two belong to "ko" and omit it.
+      let callCount = 0;
+      const provider: {
+        name: string;
+        complete: (args: Parameters<MockProvider["complete"]>[0]) => Promise<{
+          value: unknown;
+          usage: { inputTokens: number; outputTokens: number; usd?: number };
+        }>;
+      } = {
+        name: "mixed",
+        complete: async (args) => {
+          callCount++;
+          const value =
+            args.role === "reviewer"
+              ? { passed: true, confidence: { x: 0.9 }, critique: "" }
+              : { translations: { x: "訳" } };
+          const parsed = args.schema.parse(value);
+          const usage =
+            callCount <= 2
+              ? { inputTokens: 1, outputTokens: 1, usd: 0.05 }
+              : { inputTokens: 1, outputTokens: 1 };
+          return { value: parsed, usage };
+        },
+      };
+      const tm = new SqliteTranslationMemory(":memory:");
+      const req8: TranslationRequest = {
+        sourceLang: "en",
+        targetLangs: ["ja", "ko"],
+        document: { segments: [{ id: "x", text: "Hello there now" }] },
+        config: {
+          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+          models: {
+            translator: { provider: "mock", model: "m" },
+            reviewer: { provider: "mock", model: "m" },
+          },
+        } satisfies TranslationRequest["config"],
+      };
+      const res = await translate(req8, {
+        provider: provider as unknown as MockProvider,
+        tm,
+      });
+      const ja = res.results.find((r) => r.targetLang === "ja")!;
+      const ko = res.results.find((r) => r.targetLang === "ko")!;
+      expect(ja.summary.cost.usd).toBeCloseTo(0.1);
+      expect(ko.summary.cost.usd).toBeUndefined();
+      // The document-level aggregate must not silently drop "ja"'s priced
+      // figure to look like a smaller-but-complete total.
+      expect(res.summary.cost.usd).toBeUndefined();
+    });
+  });
 });

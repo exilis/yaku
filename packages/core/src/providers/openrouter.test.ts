@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, afterAll } from "vitest";
 import { z } from "zod";
 import type OpenAI from "openai";
 import { OpenRouterProvider, OPENROUTER_BASE_URL } from "./openrouter.js";
@@ -105,5 +105,46 @@ describe("OpenRouterProvider", () => {
     });
     const res = await new OpenRouterProvider({ client }).complete(call);
     expect(res.value).toEqual({ translations: { s1: "x" } });
+  });
+});
+
+describe("OpenRouterProvider key resolution (credential-disclosure regression)", () => {
+  const ENV_KEYS = ["OPENAI_API_KEY", "OPENROUTER_API_KEY"] as const;
+  type EnvKey = (typeof ENV_KEYS)[number];
+  const saved: Partial<Record<EnvKey, string | undefined>> = {};
+  for (const k of ENV_KEYS) saved[k] = process.env[k];
+
+  function setEnv(vars: Partial<Record<EnvKey, string>>) {
+    for (const k of ENV_KEYS) {
+      if (k in vars) process.env[k] = vars[k];
+      else delete process.env[k];
+    }
+  }
+
+  afterEach(() => setEnv({}));
+  afterAll(() => {
+    setEnv(
+      Object.fromEntries(
+        ENV_KEYS.filter((k) => saved[k] !== undefined).map((k) => [
+          k,
+          saved[k]!,
+        ]),
+      ) as Partial<Record<EnvKey, string>>,
+    );
+  });
+
+  it("throws naming OPENROUTER_API_KEY rather than silently using OPENAI_API_KEY", () => {
+    setEnv({ OPENAI_API_KEY: "sk-openai-should-never-be-sent-to-openrouter" });
+    expect(() => new OpenRouterProvider({})).toThrow(/OPENROUTER_API_KEY/);
+  });
+
+  it("constructs successfully once OPENROUTER_API_KEY is set", () => {
+    setEnv({ OPENROUTER_API_KEY: "sk-or" });
+    expect(new OpenRouterProvider({}).name).toBe("openrouter");
+  });
+
+  it("throws naming OPENROUTER_API_KEY when no key at all is available", () => {
+    setEnv({});
+    expect(() => new OpenRouterProvider({})).toThrow(/OPENROUTER_API_KEY/);
   });
 });

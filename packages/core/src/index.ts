@@ -27,7 +27,11 @@ export type {
 } from "./providers/types.js";
 export { MockProvider } from "./providers/mock.js";
 export { OpenAIProvider, OPENAI_PRICING } from "./providers/openai.js";
-export { OpenAICompatibleProvider } from "./providers/openai-compatible.js";
+export type { OpenAIProviderOptions } from "./providers/openai.js";
+export {
+  OpenAICompatibleProvider,
+  noCost,
+} from "./providers/openai-compatible.js";
 export type {
   OpenAICompatibleOptions,
   CostOf,

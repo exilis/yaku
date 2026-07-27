@@ -215,6 +215,31 @@ describe("OpenAIProvider", () => {
   });
 });
 
+describe("OpenAIProvider key resolution", () => {
+  it("throws naming OPENAI_API_KEY when no client and no key are available", () => {
+    const prev = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      expect(() => new OpenAIProvider({})).toThrow(/OPENAI_API_KEY/);
+    } finally {
+      if (prev !== undefined) process.env.OPENAI_API_KEY = prev;
+    }
+  });
+
+  it("does not require a key when a client double is supplied", () => {
+    const prev = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const client = {
+        chat: { completions: { create: vi.fn() } },
+      } as unknown as Pick<OpenAI, "chat">;
+      expect(() => new OpenAIProvider({ client })).not.toThrow();
+    } finally {
+      if (prev !== undefined) process.env.OPENAI_API_KEY = prev;
+    }
+  });
+});
+
 describe("OpenAIProvider request shape (characterisation)", () => {
   const schema = z.object({ translations: z.record(z.string(), z.string()) });
 
@@ -304,6 +329,26 @@ describe("OpenAIProvider request shape (characterisation)", () => {
     });
     expect(res.usage.inputTokens).toBe(1000);
     expect(res.usage.outputTokens).toBe(1000);
+  });
+
+  it("throws with the openai: prefix (not the old OpenAIProvider: prefix) on unparseable responses", async () => {
+    const create = vi.fn().mockResolvedValue({
+      choices: [{ message: { content: "not json" } }],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    });
+    const client = { chat: { completions: { create } } } as unknown as Pick<
+      OpenAI,
+      "chat"
+    >;
+    await expect(
+      new OpenAIProvider({ client, parseRetries: 0 }).complete({
+        role: "translator",
+        system: "s",
+        prompt: "p",
+        schema,
+        model: "gpt-4o-mini",
+      }),
+    ).rejects.toThrow(/^openai: failed to parse response into schema/);
   });
 
   it("treats missing usage as zero tokens rather than throwing", async () => {

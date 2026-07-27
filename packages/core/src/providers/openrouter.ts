@@ -36,31 +36,36 @@ export interface OpenRouterProviderOptions {
 export class OpenRouterProvider implements LLMProvider {
   name = "openrouter";
   private inner: OpenAICompatibleProvider;
-  private warnedNoCost = false;
 
   constructor(opts: OpenRouterProviderOptions = {}) {
+    // Resolve OPENROUTER_API_KEY explicitly — never OPENAI_API_KEY. A user
+    // who exports OPENAI_API_KEY (the README's own examples tell them to)
+    // and forgets OPENROUTER_API_KEY must get a clear error naming the right
+    // variable, not have their OpenAI credential silently sent to OpenRouter.
+    // A test double (`opts.client`) bypasses the SDK entirely, so no key is
+    // required then.
+    const apiKey = opts.apiKey ?? process.env.OPENROUTER_API_KEY;
+    if (!opts.client && !apiKey) {
+      throw new Error(
+        "openrouter: OPENROUTER_API_KEY environment variable is missing or " +
+          "empty; set it or pass apiKey explicitly",
+      );
+    }
     const creditsToUsd = opts.creditsToUsd ?? 1.0;
     this.inner = new OpenAICompatibleProvider({
       name: "openrouter",
       baseURL: OPENROUTER_BASE_URL,
-      apiKey: opts.apiKey ?? process.env.OPENROUTER_API_KEY,
+      apiKey,
       client: opts.client,
       parseRetries: opts.parseRetries,
       // No responseFormat, deliberately — see the class docstring.
       extraBody: opts.extraBody,
-      costOf: (usage: RawUsage | undefined, model: string): TokenUsage => {
+      // Missing-cost warning lives in the base (OpenAICompatibleProvider),
+      // keyed off `usd` being undefined, so it applies here too.
+      costOf: (usage: RawUsage | undefined): TokenUsage => {
         const inputTokens = usage?.prompt_tokens ?? 0;
         const outputTokens = usage?.completion_tokens ?? 0;
         if (typeof usage?.cost !== "number") {
-          // Leaving usd undefined makes the budget silently inert, so say so
-          // rather than substituting a guess that would trip maxUsd wrongly.
-          if (!this.warnedNoCost) {
-            this.warnedNoCost = true;
-            console.warn(
-              `openrouter: no cost reported for model "${model}"; ` +
-                "config.budget.maxUsd cannot be enforced for these calls",
-            );
-          }
           return { inputTokens, outputTokens };
         }
         return {

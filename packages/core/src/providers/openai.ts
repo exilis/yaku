@@ -48,9 +48,21 @@ export class OpenAIProvider implements LLMProvider {
   private inner: OpenAICompatibleProvider;
 
   constructor(opts: OpenAIProviderOptions = {}) {
+    const apiKey = opts.apiKey ?? process.env.OPENAI_API_KEY;
+    // Resolve and validate explicitly rather than letting the `openai` SDK's
+    // own `OPENAI_API_KEY` fallback fire: that fallback is exactly the
+    // mechanism that made it possible for a different provider to silently
+    // inherit this key (see OpenAICompatibleProvider). A test double
+    // (`opts.client`) bypasses the SDK entirely, so no key is required then.
+    if (!opts.client && !apiKey) {
+      throw new Error(
+        "openai: OPENAI_API_KEY environment variable is missing or empty; " +
+          "set it or pass apiKey explicitly",
+      );
+    }
     this.inner = new OpenAICompatibleProvider({
       name: "openai",
-      apiKey: opts.apiKey ?? process.env.OPENAI_API_KEY,
+      apiKey,
       client: opts.client,
       parseRetries: opts.parseRetries,
       responseFormat: { type: "json_object" },

@@ -1,7 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { z } from "zod";
 import type OpenAI from "openai";
-import { OpenAICompatibleProvider } from "./openai-compatible.js";
+import { OpenAICompatibleProvider, noCost } from "./openai-compatible.js";
 
 type FakeClient = Pick<OpenAI, "chat">;
 
@@ -210,5 +210,102 @@ describe("OpenAICompatibleProvider", () => {
       temperature: 0.7,
     });
     expect(create.mock.calls[1]![0]).toHaveProperty("temperature", 0.7);
+  });
+
+  it("warns once, naming the model, when costOf reports no usd (the generic openai-compatible provider's shape)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { client } = clientReturning(
+      ok({ translations: {} }),
+      ok({ translations: {} }),
+    );
+    // `noCost` is exactly what `createProvider({ provider: "openai-compatible" })`
+    // uses, so this pins that the generic provider inherits the warning from
+    // this base rather than staying silent (Important 3).
+    const p = new OpenAICompatibleProvider({
+      name: "openai-compatible",
+      client,
+      costOf: noCost,
+    });
+    await p.complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "some-model",
+    });
+    await p.complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "some-model",
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain("some-model");
+    expect(String(warn.mock.calls[0]![0])).toContain("openai-compatible");
+  });
+
+  it("does not warn when costOf reports a usd value", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { client } = clientReturning(ok({ translations: {} }));
+    const p = new OpenAICompatibleProvider({
+      name: "test",
+      client,
+      costOf: () => ({ inputTokens: 1, outputTokens: 1, usd: 0.01 }),
+    });
+    await p.complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "m",
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("puts extraBody first so model/temperature/response_format always win over a same-named extraBody field", async () => {
+    const { client, create } = clientReturning(ok({ translations: {} }));
+    await new OpenAICompatibleProvider({
+      name: "test",
+      client,
+      responseFormat: { type: "json_object" },
+      costOf: zeroCost,
+      extraBody: { model: "should-not-win", temperature: 999 },
+    }).complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "real-model",
+      temperature: 0.3,
+    });
+    const sent = create.mock.calls[0]![0] as {
+      model: string;
+      temperature: number;
+    };
+    expect(sent.model).toBe("real-model");
+    expect(sent.temperature).toBe(0.3);
+  });
+});
+
+describe("OpenAICompatibleProvider apiKey safety", () => {
+  afterEach(() => {
+    delete process.env.OPENAI_API_KEY;
+  });
+
+  it("never lets the openai SDK's OPENAI_API_KEY default fire when apiKey is omitted", async () => {
+    process.env.OPENAI_API_KEY = "sk-should-never-be-used";
+    // No `client` override: this constructs a real `openai` SDK client. If
+    // the base passed `apiKey: undefined` through, the SDK would silently
+    // read OPENAI_API_KEY from the environment instead of using "".
+    const p = new OpenAICompatibleProvider({
+      name: "generic",
+      baseURL: "http://localhost:1/v1",
+      costOf: zeroCost,
+    });
+    // The constructed `openai` SDK client's own `.apiKey` must be the empty
+    // sentinel, never the value read from OPENAI_API_KEY.
+    const inner = (p as unknown as { client: OpenAI }).client;
+    expect(inner.apiKey).toBe("");
   });
 });

@@ -109,10 +109,17 @@ entity TmEntry {
 -- The per-language outcome for a document. A failed segment degrades the
 -- language to partial; `failed` is reserved for harder failures (a
 -- whole-document crash), never for per-segment isolation.
+--
+-- `cost_usd` is the spend measured for this language. A number is a measured
+-- figure and 0 is a real, measured zero (e.g. a language served entirely from
+-- translation memory). `null` means no dollar figure was ever measured because
+-- a provider reported none — not that the work was free. The two must never be
+-- conflated: a budget can only be enforced against a measured figure.
 entity LanguageResult {
     target_lang: String
     status: ok | partial | failed
     budget_max_usd: Decimal?
+    cost_usd: Decimal?
 
     transitions status {
         ok -> partial
@@ -120,6 +127,13 @@ entity LanguageResult {
         partial -> failed
         terminal: failed
     }
+
+    -- A budget the caller set that the engine could never enforce: a ceiling
+    -- was asked for, but nothing measured the spend to compare against it.
+    -- This is a third outcome, distinct from "the budget held" (cost measured,
+    -- ceiling never reached) and from "the budget stopped the loop"
+    -- (GroupLoop.status = budget_hit). It is false whenever no budget was set.
+    budget_unenforceable: budget_max_usd != null and cost_usd = null
 }
 
 ------------------------------------------------------------
@@ -128,6 +142,10 @@ entity LanguageResult {
 -- Three thin wrappers over the same translate() contract. Each surface
 -- validates the raw request against the same schema and merges the active
 -- autotune profile (when configured) identically — no surface may diverge.
+-- They also return the same per-language outcome, so anything LanguageResult
+-- makes observable — including an unmeasured cost (cost_usd = null) and an
+-- unenforceable budget — reaches every caller identically. No surface may
+-- report a spend figure the engine did not measure.
 ------------------------------------------------------------
 
 surface TranslateCli {
@@ -170,7 +188,8 @@ rule BeginTranslation {
         let languageresult = LanguageResult.created(
             target_lang: request.target_lang,
             status: ok,
-            budget_max_usd: request.budget_max_usd
+            budget_max_usd: request.budget_max_usd,
+            cost_usd: 0
         )
         let grouploop = GroupLoop.created(
             group_key: request.group_key,
@@ -309,14 +328,47 @@ rule StopAtMaxIterations {
         grouploop.iterations = grouploop.max_iterations
 }
 
+-- A model call that reports a dollar cost adds it to the language's measured
+-- spend. Only a language whose spend is still measured can accumulate: once
+-- any call has gone unpriced the total is no longer a total (see
+-- LeaveCostUnmeasured), and later priced calls must not make it look like one
+-- again.
+rule AccumulateReportedCost {
+    when: ModelCostReported(languageresult, usd)
+    requires: languageresult.cost_usd != null
+    ensures:
+        languageresult.cost_usd = languageresult.cost_usd + usd
+}
+
+-- A model call that reports no dollar cost leaves the language's spend
+-- unmeasured, and it stays unmeasured for the rest of the language: the
+-- figure the caller receives is absent rather than a partial total dressed up
+-- as a complete one. If the caller set a budget, that budget is now
+-- unenforceable (LanguageResult.budget_unenforceable) — the run continues, but
+-- no ceiling is in force and the caller is told so rather than being handed a
+-- zero that reads as "this was free".
+rule LeaveCostUnmeasured {
+    when: ModelCostUnreported(languageresult)
+    ensures:
+        languageresult.cost_usd = null
+
+    @guidance
+        -- Reachable two ways today: a gateway provider whose response omits
+        -- the cost field (BYOK routing), and a generic OpenAI-compatible
+        -- endpoint (e.g. a local vLLM) that has no cost to report at all.
+}
+
 -- A loop whose accumulated cost reaches the per-language budget stops early
 -- with the best-so-far draft. The budget is enforced per target language, not
--- per request, and requires a provider that reports dollar cost.
+-- per request, and only against a measured spend: an unmeasured spend cannot
+-- reach a ceiling, so this rule cannot fire for a language whose provider
+-- reported no cost. That language ends with budget_unenforceable set instead.
 rule StopAtBudget {
     when: BudgetExhausted(grouploop, languageresult)
     requires:
         grouploop.status = running
         languageresult.budget_max_usd != null
+        languageresult.cost_usd != null
     ensures:
         grouploop.status = budget_hit
 }

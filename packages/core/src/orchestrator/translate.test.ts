@@ -3,6 +3,7 @@ import { translate } from "./translate.js";
 import { MockProvider } from "../providers/mock.js";
 import { SqliteTranslationMemory } from "../memory/sqlite.js";
 import type { TranslationRequest } from "../schemas/index.js";
+import type { LLMProvider } from "../providers/types.js";
 
 const req: TranslationRequest = {
   sourceLang: "en",
@@ -353,6 +354,75 @@ describe("translate", () => {
       // The document-level aggregate must not silently drop "ja"'s priced
       // figure to look like a smaller-but-complete total.
       expect(res.summary.cost.usd).toBeUndefined();
+    });
+
+    it("sets document budgetUnenforceable per the spec's disjunction when only one of two languages is unpriced", async () => {
+      // Route calls to two real MockProvider instances by call order
+      // (translate() processes targetLangs sequentially): "ja" gets the
+      // priced provider, "ko" gets the unpriced one via mock.ts's
+      // `reportsCost: false` option — a thin router over MockProvider rather
+      // than a hand-rolled fake reimplementing cost/response logic.
+      const priced = new MockProvider(
+        {
+          translator: [{ translations: { x: "訳" } }],
+          reviewer: [{ passed: true, confidence: { x: 0.9 }, critique: "" }],
+        },
+        { usd: 0.05 },
+      );
+      const unpriced = new MockProvider(
+        {
+          translator: [{ translations: { x: "訳" } }],
+          reviewer: [{ passed: true, confidence: { x: 0.9 }, critique: "" }],
+        },
+        { reportsCost: false },
+      );
+      let callCount = 0;
+      const provider: LLMProvider = {
+        name: "mixed",
+        complete: (args) => {
+          callCount++;
+          const active = callCount <= 2 ? priced : unpriced;
+          return active.complete(args);
+        },
+      };
+      const tm = new SqliteTranslationMemory(":memory:");
+      const req9: TranslationRequest = {
+        sourceLang: "en",
+        targetLangs: ["ja", "ko"],
+        document: { segments: [{ id: "x", text: "Hello there now" }] },
+        config: {
+          tm: { enabled: false, fuzzy: "off", fuzzyThreshold: 0.85 },
+          models: {
+            translator: { provider: "mock", model: "m" },
+            reviewer: { provider: "mock", model: "m" },
+          },
+          budget: { maxUsd: 10, onExceed: "best-so-far" },
+        } satisfies TranslationRequest["config"],
+      };
+      const res = await translate(req9, { provider, tm });
+      const ja = res.results.find((r) => r.targetLang === "ja")!;
+      const ko = res.results.find((r) => r.targetLang === "ko")!;
+
+      // Each language carries its own measured-or-not figure.
+      expect(typeof ja.summary.cost.usd).toBe("number");
+      expect(ko.summary.cost.usd).toBeUndefined();
+
+      // Document-level cost must be absent — not a sum of the measured
+      // language alone (which would read as a plausible-looking $0.1) and
+      // not coerced to zero.
+      expect(res.summary.cost.usd).toBeUndefined();
+
+      // "ja" had a budget and a measured cost, so its ceiling was
+      // enforceable; "ko" had the same budget but an unmeasured cost, so
+      // its ceiling was not.
+      expect(ja.summary.budgetUnenforceable).toBeUndefined();
+      expect(ko.summary.budgetUnenforceable).toBe(true);
+
+      // Document-level budgetUnenforceable is the disjunction across
+      // languages (languages.any(l => l.budget_unenforceable)): one
+      // unenforceable language is enough to set it, even though the other
+      // language's budget was fine.
+      expect(res.summary.budgetUnenforceable).toBe(true);
     });
   });
 });

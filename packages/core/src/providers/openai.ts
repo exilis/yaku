@@ -1,6 +1,10 @@
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import type { LLMProvider, CompleteArgs, TokenUsage } from "./types.js";
-import { withRetry } from "./retry.js";
+import {
+  OpenAICompatibleProvider,
+  type CostOf,
+  type RawUsage,
+} from "./openai-compatible.js";
 
 /** USD per 1M tokens, used to attribute a dollar cost to each call so that
  *  `config.budget.maxUsd` can actually trip. Extend/override via options. */
@@ -22,61 +26,39 @@ export interface OpenAIProviderOptions {
   pricing?: Record<string, { in: number; out: number }>;
 }
 
+/** Dollars from a local table. OpenAI does not return a cost, so it is
+ *  estimated — an unknown model id silently takes FALLBACK_PRICE. */
+function tablePricing(
+  pricing: Record<string, { in: number; out: number }>,
+): CostOf {
+  return (usage: RawUsage | undefined, model: string): TokenUsage => {
+    const inputTokens = usage?.prompt_tokens ?? 0;
+    const outputTokens = usage?.completion_tokens ?? 0;
+    const price = pricing[model] ?? FALLBACK_PRICE;
+    return {
+      inputTokens,
+      outputTokens,
+      usd: (inputTokens / 1e6) * price.in + (outputTokens / 1e6) * price.out,
+    };
+  };
+}
+
 export class OpenAIProvider implements LLMProvider {
   name = "openai";
-  private client: Pick<OpenAI, "chat">;
-  private parseRetries: number;
-  private pricing: Record<string, { in: number; out: number }>;
+  private inner: OpenAICompatibleProvider;
 
   constructor(opts: OpenAIProviderOptions = {}) {
-    this.client =
-      opts.client ??
-      new OpenAI({ apiKey: opts.apiKey ?? process.env.OPENAI_API_KEY });
-    this.parseRetries = opts.parseRetries ?? 1;
-    this.pricing = { ...OPENAI_PRICING, ...opts.pricing };
+    this.inner = new OpenAICompatibleProvider({
+      name: "openai",
+      apiKey: opts.apiKey ?? process.env.OPENAI_API_KEY,
+      client: opts.client,
+      parseRetries: opts.parseRetries,
+      responseFormat: { type: "json_object" },
+      costOf: tablePricing({ ...OPENAI_PRICING, ...opts.pricing }),
+    });
   }
 
-  async complete<T>(
-    args: CompleteArgs<T>,
-  ): Promise<{ value: T; usage: TokenUsage }> {
-    let lastErr: unknown;
-    for (let attempt = 0; attempt <= this.parseRetries; attempt++) {
-      const res = await withRetry(() =>
-        this.client.chat.completions.create({
-          model: args.model,
-          temperature: args.temperature ?? 0,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: args.system },
-            {
-              role: "user",
-              content:
-                attempt === 0
-                  ? args.prompt
-                  : `${args.prompt}\n\nIMPORTANT: respond with ONLY valid JSON matching the requested schema.`,
-            },
-          ],
-        }),
-      );
-      const content = res.choices[0]?.message?.content ?? "";
-      const inputTokens = res.usage?.prompt_tokens ?? 0;
-      const outputTokens = res.usage?.completion_tokens ?? 0;
-      const price = this.pricing[args.model] ?? FALLBACK_PRICE;
-      const usage: TokenUsage = {
-        inputTokens,
-        outputTokens,
-        usd: (inputTokens / 1e6) * price.in + (outputTokens / 1e6) * price.out,
-      };
-      try {
-        const parsed = args.schema.parse(JSON.parse(content));
-        return { value: parsed, usage };
-      } catch (err) {
-        lastErr = err;
-      }
-    }
-    throw new Error(
-      `OpenAIProvider: failed to parse response into schema: ${String(lastErr)}`,
-      { cause: lastErr },
-    );
+  complete<T>(args: CompleteArgs<T>): Promise<{ value: T; usage: TokenUsage }> {
+    return this.inner.complete(args);
   }
 }

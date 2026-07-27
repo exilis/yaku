@@ -117,6 +117,7 @@ entity TmEntry {
 -- conflated: a budget can only be enforced against a measured figure.
 entity LanguageResult {
     target_lang: String
+    document: DocumentSummary
     status: ok | partial | failed
     budget_max_usd: Decimal?
     cost_usd: Decimal?
@@ -136,16 +137,50 @@ entity LanguageResult {
     budget_unenforceable: budget_max_usd != null and cost_usd = null
 }
 
+-- The document-level roll-up returned alongside the per-language results: one
+-- per request, covering every target language of that request.
+--
+-- `cost_usd` applies the same measured-or-not discipline as LanguageResult,
+-- extended across languages: it is a number only when every language's spend
+-- was measured, and absent as soon as any one language's was not. A figure
+-- that summed only the measured languages would read as "this run cost $N"
+-- when the truth is "at least $N, and nothing measured the rest" — and a
+-- document total is exactly the figure a caller quotes without qualification.
+-- Nothing is lost by withholding it: every LanguageResult still carries its own
+-- measured figure, so a caller who wants the partial picture reads it there,
+-- where the gaps are visible alongside it.
+--
+-- There is no document-level budget. `budget_max_usd` is set per target
+-- language, so `budget_unenforceable` here means "at least one language ran
+-- with a ceiling that was never in force", not "a document budget could not be
+-- enforced". A caller reading it must go to the per-language results to learn
+-- which languages were unbounded; a false here does mean every ceiling that was
+-- set was in force.
+entity DocumentSummary {
+    languages: LanguageResult with document = this
+
+    -- Each of these costs the document its total, however much the others
+    -- measured.
+    unmeasured_languages: languages where cost_usd = null
+    measured_costs: languages where cost_usd != null -> cost_usd
+
+    cost_usd: if unmeasured_languages.count > 0: null else: sum(measured_costs)
+
+    budget_unenforceable: languages.any(l => l.budget_unenforceable)
+}
+
 ------------------------------------------------------------
 -- Surfaces
 --
 -- Three thin wrappers over the same translate() contract. Each surface
 -- validates the raw request against the same schema and merges the active
 -- autotune profile (when configured) identically — no surface may diverge.
--- They also return the same per-language outcome, so anything LanguageResult
--- makes observable — including an unmeasured cost (cost_usd = null) and an
+-- They also return the same per-language outcome and the same document-level
+-- roll-up, so anything LanguageResult or DocumentSummary makes observable —
+-- including an unmeasured cost (cost_usd = null), at either level, and an
 -- unenforceable budget — reaches every caller identically. No surface may
--- report a spend figure the engine did not measure.
+-- report a spend figure the engine did not measure, and none may substitute a
+-- document total of its own for the absent one.
 ------------------------------------------------------------
 
 surface TranslateCli {
@@ -185,8 +220,10 @@ surface McpServer {
 rule BeginTranslation {
     when: TranslateRequested(request)
     ensures:
+        let documentsummary = DocumentSummary.created()
         let languageresult = LanguageResult.created(
             target_lang: request.target_lang,
+            document: documentsummary,
             status: ok,
             budget_max_usd: request.budget_max_usd,
             cost_usd: 0
@@ -451,3 +488,15 @@ rule GuardUnfilteredInvalidate {
     ensures:
         request.rejected
 }
+
+------------------------------------------------------------
+-- Open Questions
+------------------------------------------------------------
+
+-- The document roll-up the caller receives also carries a budget_hit flag,
+-- raised when any language's loop stopped on its budget. This spec models
+-- budget_hit only as a GroupLoop stop reason and gives LanguageResult no link
+-- to its loops, so the document-level flag has no derivation here. Closing it
+-- means either carrying the stop reason onto LanguageResult or accepting that
+-- GroupLoop.status is the whole contract and the flag is a convenience.
+open question "Document-level budget_hit: should LanguageResult carry its loops' stop reason so the document roll-up's budget_hit is derivable, or is GroupLoop.status the only contract for it?"

@@ -131,7 +131,8 @@ entity LanguageResult {
 ------------------------------------------------------------
 
 surface TranslateCli {
-    -- `yaku translate [--in f] [--out f] [--provider p] [--tm path]
+    -- `yaku translate [--in f] [--out f] [--provider p] [--base-url url]
+    --                 [--allow-no-api-key] [--tm path]
     --                 [--trace lvl] [--source l] [--target l1,l2]
     --                 [--profile-base dir]`
     triggers: TranslateRequested

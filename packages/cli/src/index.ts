@@ -6,7 +6,7 @@ import {
   createTranslationMemory,
   type TranslateDeps,
 } from "@yaku/core";
-import { runTranslate } from "./translate-cmd.js";
+import { runTranslate, resolveProviderConfig } from "./translate-cmd.js";
 import { tmInvalidate, tmExport, tmImport } from "./tm-cmd.js";
 import { statusToExitCode } from "./exit-code.js";
 
@@ -18,7 +18,20 @@ program
   .description("Translate a structured request")
   .option("--in <file>", "input request JSON file (default: stdin)")
   .option("--out <file>", "output response JSON file (default: stdout)")
-  .option("--provider <name>", "LLM provider", "openai")
+  .option(
+    "--provider <name>",
+    "LLM provider: openai|openrouter|openai-compatible|mock",
+    "openai",
+  )
+  .option(
+    "--base-url <url>",
+    "base URL for --provider openai-compatible (required for that provider); " +
+      "rejected for openai/openrouter/mock, which have fixed endpoints",
+  )
+  .option(
+    "--allow-no-api-key",
+    "explicit escape hatch: allow --provider openai-compatible against a keyless endpoint (e.g. a local vLLM)",
+  )
   .option("--tm <path>", "SQLite TM path", ":memory:")
   .option("--trace <level>", "none|summary|full")
   .option("--source <lang>", "override source language")
@@ -48,7 +61,13 @@ program
     }
 
     const deps: TranslateDeps = {
-      provider: createProvider({ provider: opts.provider }),
+      provider: createProvider(
+        resolveProviderConfig({
+          provider: opts.provider,
+          baseUrl: opts.baseUrl,
+          allowNoApiKey: opts.allowNoApiKey,
+        }),
+      ),
       tm: createTranslationMemory({ backend: "sqlite", path: opts.tm }),
     };
     const res = await runTranslate(finalRequest, deps);

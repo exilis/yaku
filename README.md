@@ -43,11 +43,60 @@ echo '{"sourceLang":"en","targetLangs":["ja","ko"],"document":{"segments":[{"id"
 Flags:
 
 - `--source <lang>` / `--target <langs>` (comma-separated) — override the request's source/target languages without editing the JSON.
+- `--base-url <url>` — endpoint for `--provider openai-compatible` (required for that provider). Rejected (throws) for `openai`, `openrouter` and `mock`, which each have a fixed endpoint — a silently-ignored `--base-url` would send the request, and the key, to the wrong place with no indication.
+- `--allow-no-api-key` — explicit escape hatch: allow `--provider openai-compatible` against a keyless endpoint (e.g. a local vLLM) with no key set at all. Without it, a missing key throws.
 - `--trace <none|summary|full>` — override the trace level.
 - `--tm <path>` — SQLite translation-memory path (default `:memory:`).
 - `--profile-base <dir>` — apply the active autotune profile from this directory as config defaults (request values win).
 
 Exit codes: `0` ok, `1` partial, `2` failed. Use `--provider mock` to validate wiring without an API key.
+
+### Providers
+
+| `--provider`        | Key env var          | Notes                                                                                                                                                                                                                                                                                                                                     |
+| ------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openai`            | `OPENAI_API_KEY`     | Cost estimated from a local pricing table (`OPENAI_PRICING`). `--base-url` is rejected (fixed endpoint).                                                                                                                                                                                                                                  |
+| `openrouter`        | `OPENROUTER_API_KEY` | Cost reported by OpenRouter per call, when reported (see caveats below). Never falls back to `OPENAI_API_KEY`. `--base-url` is rejected (fixed endpoint).                                                                                                                                                                                 |
+| `openai-compatible` | `YAKU_API_KEY`       | Any other OpenAI-compatible endpoint — Groq, Together, a local vLLM — reachable via `--base-url <url>` (required), with only configuration, no code changes. Never falls back to `OPENAI_API_KEY`. For a genuinely keyless endpoint (e.g. a local vLLM), pass `--allow-no-api-key` to explicitly opt in — otherwise a missing key throws. |
+| `mock`              | —                    | Test/smoke provider; throws on use, useful for validating wiring. `--base-url` is rejected.                                                                                                                                                                                                                                               |
+
+A provider never reads another provider's key: `openrouter` and
+`openai-compatible` each require their own env var (or an explicit
+`--allow-no-api-key` opt-in for a keyless endpoint) rather than silently
+falling back to `OPENAI_API_KEY` if it happens to be set in your shell.
+
+`config.budget.maxUsd` can only be enforced for providers that report a dollar
+cost — today that's `openai` (estimated from a local table) and `openrouter`
+(reported by OpenRouter), **and only when a cost actually comes back**:
+
+- For `openrouter`, a missing `usage.cost` (e.g. some BYOK routing) leaves the
+  call's cost unknown; a warning is logged once and `maxUsd` is not enforced
+  for that call. OpenRouter also reports cost in **credits**, not USD;
+  `creditsToUsd` (default `1.0`) bridges the two, but that default is an
+  **unverified assumption**, not a confirmed rate — verify it against your own
+  OpenRouter billing before relying on `maxUsd` as a real spend cap.
+- The generic `openai-compatible` provider reports no cost at all (a warning
+  is logged once per run), so `maxUsd` is never enforced against those
+  endpoints.
+
+Do not treat `maxUsd` as a guaranteed spend cap for `openrouter` or
+`openai-compatible` without confirming cost is actually being reported and
+priced correctly for your setup.
+
+**A run can report an unmeasured cost.** Once any call in a language goes
+unpriced, that language's `summary.cost.usd` is **absent** (not `0`) for the
+rest of the run — `0` always means a real, measured zero (e.g. a language
+served entirely from translation memory); absence means nothing was ever
+measured. If you set `maxUsd` for that language, it never trips — an
+unmeasured total cannot be compared against a ceiling — and the response
+marks `summary.budgetUnenforceable: true` so you can tell "the budget was
+never in force" apart from "the budget held". This is reachable today with
+`openrouter` (BYOK routing omitting `usage.cost`) and, routinely, with
+`openai-compatible` (a local endpoint with no pricing to report at all). A
+fully-priced `openai` run is unaffected: `usd` stays a number and
+`budgetUnenforceable` never appears. All three surfaces (CLI, HTTP API, MCP)
+report this identically, since they all return the same `translate()`
+response.
 
 Manage translation memory:
 
@@ -79,13 +128,17 @@ invalidate requires `all: true`).
 
 Both API and MCP servers honor these env vars:
 
-| Variable            | Default          | Meaning                                            |
-| ------------------- | ---------------- | -------------------------------------------------- |
-| `OPENAI_API_KEY`    | —                | OpenAI credential (required with openai provider)  |
-| `YAKU_PROVIDER`     | `openai`         | LLM provider name                                  |
-| `YAKU_TM_PATH`      | `yaku-tm.sqlite` | SQLite translation-memory path                     |
-| `YAKU_PROFILE_BASE` | unset            | autotune dir whose active profile becomes defaults |
-| `PORT` (API only)   | `3000`           | HTTP listen port                                   |
+| Variable                | Default          | Meaning                                                                                                   |
+| ----------------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`        | —                | OpenAI credential (required with `openai` provider; never used by `openrouter` or `openai-compatible`)    |
+| `OPENROUTER_API_KEY`    | —                | OpenRouter credential (required with `openrouter` provider)                                               |
+| `YAKU_API_KEY`          | —                | Credential for `openai-compatible` (required unless `YAKU_ALLOW_NO_API_KEY` opts into a keyless endpoint) |
+| `YAKU_PROVIDER`         | `openai`         | LLM provider name: `openai`\|`openrouter`\|`openai-compatible`\|`mock`                                    |
+| `YAKU_BASE_URL`         | unset            | base URL for `openai-compatible` (required for that provider); rejected for `openai`/`openrouter`/`mock`  |
+| `YAKU_ALLOW_NO_API_KEY` | unset (`false`)  | set to `1`/`true` to explicitly allow `openai-compatible` against a keyless endpoint (e.g. a local vLLM)  |
+| `YAKU_TM_PATH`          | `yaku-tm.sqlite` | SQLite translation-memory path                                                                            |
+| `YAKU_PROFILE_BASE`     | unset            | autotune dir whose active profile becomes defaults                                                        |
+| `PORT` (API only)       | `3000`           | HTTP listen port                                                                                          |
 
 ## Autotune (self-improving optimizer)
 

@@ -164,6 +164,7 @@ function summarize(
     iterationsTotal,
     cost: cost.total,
     budgetHit: cost.budgetExceeded() || undefined,
+    budgetUnenforceable: cost.budgetUnenforceable() || undefined,
   };
 }
 
@@ -195,6 +196,10 @@ function aggregate(summaries: Summary[]): Summary {
     iterationsTotal: 0,
     cost: { inputTokens: 0, outputTokens: 0, usd: 0 },
   };
+  // Sticky like CostTracker: once any language's cost went unmeasured, the
+  // document-level total is no longer a true total either, so it must not be
+  // coerced to a number that reads as complete.
+  let measured = true;
   for (const s of summaries) {
     base.total += s.total;
     base.translated += s.translated;
@@ -205,8 +210,14 @@ function aggregate(summaries: Summary[]): Summary {
     base.iterationsTotal += s.iterationsTotal;
     base.cost.inputTokens += s.cost.inputTokens;
     base.cost.outputTokens += s.cost.outputTokens;
-    base.cost.usd = (base.cost.usd ?? 0) + (s.cost.usd ?? 0);
+    if (s.cost.usd === undefined) {
+      measured = false;
+    } else if (measured) {
+      base.cost.usd = (base.cost.usd ?? 0) + s.cost.usd;
+    }
     if (s.budgetHit) base.budgetHit = true;
+    if (s.budgetUnenforceable) base.budgetUnenforceable = true;
   }
+  if (!measured) base.cost.usd = undefined;
   return base;
 }

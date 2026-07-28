@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { runTranslate } from "./translate-cmd.js";
+import { runTranslate, resolveProviderConfig } from "./translate-cmd.js";
 import { MockProvider, SqliteTranslationMemory } from "@yaku/core";
 
 describe("runTranslate", () => {
@@ -42,5 +42,39 @@ describe("runTranslate", () => {
         { provider, tm },
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe("resolveProviderConfig", () => {
+  // Regression coverage for Important 5: deleting `baseURL: opts.baseUrl`
+  // (or the allowNoApiKey wiring) from the CLI's provider construction left
+  // the suite fully green before this test existed.
+  it("passes --base-url through as baseURL", () => {
+    expect(
+      resolveProviderConfig({
+        provider: "openai-compatible",
+        baseUrl: "http://localhost:8000/v1",
+      }),
+    ).toEqual({
+      provider: "openai-compatible",
+      baseURL: "http://localhost:8000/v1",
+      allowNoApiKey: undefined,
+    });
+  });
+
+  it("passes --allow-no-api-key through", () => {
+    expect(
+      resolveProviderConfig({
+        provider: "openai-compatible",
+        baseUrl: "http://localhost:8000/v1",
+        allowNoApiKey: true,
+      }),
+    ).toMatchObject({ allowNoApiKey: true });
+  });
+
+  it("leaves baseURL undefined when --base-url is not given", () => {
+    expect(
+      resolveProviderConfig({ provider: "openai" }).baseURL,
+    ).toBeUndefined();
   });
 });

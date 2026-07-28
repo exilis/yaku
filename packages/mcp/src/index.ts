@@ -8,12 +8,31 @@ import {
   TranslationRequestSchema,
   createProvider,
   createTranslationMemory,
+  type ProviderConfig,
   type TranslateDeps,
   type TranslationRequest,
 } from "@yaku/core";
 
 export interface ToolContent {
   content: Array<{ type: "text"; text: string }>;
+}
+
+/**
+ * Maps process env vars to `createProvider`'s `ProviderConfig`. Pulled out
+ * so this env-to-config wiring — in particular that `YAKU_BASE_URL` and the
+ * `YAKU_ALLOW_NO_API_KEY` escape hatch actually reach `createProvider` — is
+ * unit-testable without spinning up the MCP transport (deleting `baseURL:
+ * process.env.YAKU_BASE_URL` here previously left the suite fully green).
+ */
+export function resolveProviderConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): ProviderConfig {
+  return {
+    provider: env.YAKU_PROVIDER ?? "openai",
+    baseURL: env.YAKU_BASE_URL,
+    allowNoApiKey:
+      env.YAKU_ALLOW_NO_API_KEY === "1" || env.YAKU_ALLOW_NO_API_KEY === "true",
+  };
 }
 
 /** Pure translate handler — testable without spinning up the MCP transport. */
@@ -148,9 +167,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const deps: TranslateDeps = {
-    provider: createProvider({
-      provider: process.env.YAKU_PROVIDER ?? "openai",
-    }),
+    provider: createProvider(resolveProviderConfig()),
     tm: createTranslationMemory({
       backend: "sqlite",
       path: process.env.YAKU_TM_PATH ?? "yaku-tm.sqlite",

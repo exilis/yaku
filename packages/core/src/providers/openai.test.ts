@@ -214,3 +214,158 @@ describe("OpenAIProvider", () => {
     expect(create).toHaveBeenCalledTimes(2); // initial + 1 parse retry
   });
 });
+
+describe("OpenAIProvider key resolution", () => {
+  it("throws naming OPENAI_API_KEY when no client and no key are available", () => {
+    const prev = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      expect(() => new OpenAIProvider({})).toThrow(/OPENAI_API_KEY/);
+    } finally {
+      if (prev !== undefined) process.env.OPENAI_API_KEY = prev;
+    }
+  });
+
+  it("does not require a key when a client double is supplied", () => {
+    const prev = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const client = {
+        chat: { completions: { create: vi.fn() } },
+      } as unknown as Pick<OpenAI, "chat">;
+      expect(() => new OpenAIProvider({ client })).not.toThrow();
+    } finally {
+      if (prev !== undefined) process.env.OPENAI_API_KEY = prev;
+    }
+  });
+});
+
+describe("OpenAIProvider request shape (characterisation)", () => {
+  const schema = z.object({ translations: z.record(z.string(), z.string()) });
+
+  function fake() {
+    const create = vi.fn().mockResolvedValue({
+      choices: [
+        { message: { content: JSON.stringify({ translations: { s1: "x" } }) } },
+      ],
+      usage: { prompt_tokens: 1000, completion_tokens: 1000 },
+    });
+    return {
+      client: { chat: { completions: { create } } } as unknown as Pick<
+        OpenAI,
+        "chat"
+      >,
+      create,
+    };
+  }
+
+  it("still sends response_format json_object", async () => {
+    const { client, create } = fake();
+    await new OpenAIProvider({ client }).complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "gpt-4o-mini",
+    });
+    expect(create.mock.calls[0]![0]).toHaveProperty("response_format", {
+      type: "json_object",
+    });
+  });
+
+  it("is named openai", () => {
+    expect(new OpenAIProvider({ client: fake().client }).name).toBe("openai");
+  });
+
+  it("prices a known model from the built-in table", async () => {
+    const { client } = fake();
+    const res = await new OpenAIProvider({ client }).complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "gpt-4o-mini",
+    });
+    // 1000 in + 1000 out at 0.15 / 0.60 per 1M
+    expect(res.usage.usd).toBeCloseTo(0.00015 + 0.0006, 10);
+  });
+
+  it("falls back to the default price for an unknown model", async () => {
+    const { client } = fake();
+    const res = await new OpenAIProvider({ client }).complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "not-in-the-table",
+    });
+    // fallback is 1.0 / 4.0 per 1M
+    expect(res.usage.usd).toBeCloseTo(0.001 + 0.004, 10);
+  });
+
+  it("honours a caller-supplied pricing override", async () => {
+    const { client } = fake();
+    const res = await new OpenAIProvider({
+      client,
+      pricing: { "gpt-4o-mini": { in: 100, out: 200 } },
+    }).complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "gpt-4o-mini",
+    });
+    expect(res.usage.usd).toBeCloseTo(0.1 + 0.2, 10);
+  });
+
+  it("reports token counts from the response", async () => {
+    const { client } = fake();
+    const res = await new OpenAIProvider({ client }).complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "gpt-4o-mini",
+    });
+    expect(res.usage.inputTokens).toBe(1000);
+    expect(res.usage.outputTokens).toBe(1000);
+  });
+
+  it("throws with the openai: prefix (not the old OpenAIProvider: prefix) on unparseable responses", async () => {
+    const create = vi.fn().mockResolvedValue({
+      choices: [{ message: { content: "not json" } }],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    });
+    const client = { chat: { completions: { create } } } as unknown as Pick<
+      OpenAI,
+      "chat"
+    >;
+    await expect(
+      new OpenAIProvider({ client, parseRetries: 0 }).complete({
+        role: "translator",
+        system: "s",
+        prompt: "p",
+        schema,
+        model: "gpt-4o-mini",
+      }),
+    ).rejects.toThrow(/^openai: failed to parse response into schema/);
+  });
+
+  it("treats missing usage as zero tokens rather than throwing", async () => {
+    const create = vi.fn().mockResolvedValue({
+      choices: [{ message: { content: JSON.stringify({ translations: {} }) } }],
+    });
+    const client = {
+      chat: { completions: { create } },
+    } as unknown as Pick<OpenAI, "chat">;
+    const res = await new OpenAIProvider({ client }).complete({
+      role: "translator",
+      system: "s",
+      prompt: "p",
+      schema,
+      model: "gpt-4o-mini",
+    });
+    expect(res.usage.inputTokens).toBe(0);
+    expect(res.usage.outputTokens).toBe(0);
+  });
+});

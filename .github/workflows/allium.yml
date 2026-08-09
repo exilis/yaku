@@ -20,44 +20,39 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cargo/bin/allium
-          key: allium-cli-3.0.4
+          key: allium-cli-3.5.3
 
       - name: Install allium CLI
         if: steps.cache-allium.outputs.cache-hit != 'true'
-        run: cargo install allium-cli --version 3.0.4 --locked
+        run: cargo install allium-cli --version 3.5.3 --locked
 
       - name: Check specs
-        # `allium check` exits non-zero on ANY diagnostic (info/warning/error),
-        # so the exit code alone cannot distinguish "spec has accepted
-        # warnings" from "spec is broken". Gate on error-severity findings:
-        #   parse errors:    <file>:<L>:<C>: error: <msg>
-        #   semantic errors: <file>:<L>:<C>: error allium.<code> <msg>
-        # Belt-and-suspenders: also parse the "N file(s) checked, E error(s)"
-        # summary line. Warnings are surfaced as notices, not failures — the
+        # Gate on error-severity diagnostics parsed from the JSON output.
+        # allium 3.5.x prints NDJSON per file and exits non-zero on ANY
+        # diagnostic (warnings included), so the exit code alone cannot
+        # distinguish "spec has accepted warnings" from "spec is broken" —
+        # and the old prose summary line ("N file(s) checked, M error(s)")
+        # no longer exists, so grepping it fails regardless of content.
+        # Warnings are surfaced as notices, not failures — the
         # accepted-warning baseline is documented in CLAUDE.md and the specs.
         run: |
-          output="$(allium check docs/allium 2>&1)" || true
-          echo "$output"
-
-          fail=0
-          if echo "$output" | grep -qE ':[0-9]+:[0-9]+: error'; then
-            echo "::error::allium check found error-severity findings"
-            fail=1
+          set -uo pipefail
+          status=0
+          allium check docs/allium > diagnostics.ndjson 2> allium-stderr.log || status=$?
+          # exit 1 = diagnostics present (warnings count); >1 = crash, never validated
+          if [ "$status" -gt 1 ]; then
+            echo "::error::allium exited unexpectedly with code $status"
+            cat allium-stderr.log
+            exit "$status"
           fi
-          summary_errors="$(echo "$output" | grep -oE '[0-9]+ error\(s\)' | grep -oE '^[0-9]+' | tail -1)"
-          if [ -n "$summary_errors" ] && [ "$summary_errors" -gt 0 ]; then
-            echo "::error::allium check summary reports $summary_errors error(s)"
-            fail=1
+          errors=$(jq -s '[.[].diagnostics[]? | select(.severity=="error")] | length' diagnostics.ndjson)
+          warnings=$(jq -s '[.[].diagnostics[]? | select(.severity=="warning")] | length' diagnostics.ndjson)
+          jq -rs '.[].diagnostics[]? | select(.severity!="info") | "\(.location.file):\(.location.line): [\(.severity)] \(.message)"' diagnostics.ndjson
+          if [ "${warnings}" -gt 0 ]; then
+            echo "::notice::allium check: ${warnings} warning(s) (accepted baseline documented in CLAUDE.md)"
           fi
-          if [ -z "$summary_errors" ] && ! echo "$output" | grep -q 'file(s) checked'; then
-            echo "::error::allium check produced no summary line — CLI failure?"
-            fail=1
+          if [ "${errors}" -gt 0 ]; then
+            echo "::error::allium check found ${errors} error-severity finding(s)"
+            exit 1
           fi
-
-          warnings="$(echo "$output" | grep -cE ':[0-9]+:[0-9]+: warning' || true)"
-          if [ "${warnings:-0}" -gt 0 ]; then
-            echo "::notice::allium check: $warnings warning(s) (accepted baseline documented in CLAUDE.md)"
-          fi
-
-          [ "$fail" -eq 0 ] && echo "allium check passed (no error-severity findings)"
-          exit "$fail"
+          echo "allium check passed (no error-severity findings)"

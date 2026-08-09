@@ -20,13 +20,19 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cargo/bin/allium
-          key: allium-cli-3.5.3
+          key: allium-cli-3.5.3-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install allium CLI
         if: steps.cache-allium.outputs.cache-hit != 'true'
-        run: cargo install allium-cli --version 3.5.3 --locked
+        # Idempotent against a pre-existing binary (harmless on ubuntu-latest,
+        # required if this job ever moves to a persisted-$HOME runner):
+        run: |
+          if ! "$HOME/.cargo/bin/allium" --version 2>/dev/null | grep -qF "3.5.3"; then
+            cargo install allium-cli --version 3.5.3 --locked --force
+          fi
 
       - name: Check specs
+        shell: bash
         # Gate on error-severity diagnostics parsed from the JSON output.
         # allium 3.5.x prints NDJSON per file and exits non-zero on ANY
         # diagnostic (warnings included), so the exit code alone cannot
